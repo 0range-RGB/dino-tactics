@@ -449,9 +449,14 @@
   };
 
 
+  Game.prototype.isPlantHiddenSource = function (plant) {
+    if (!plant || plant.rooted === false) return false;
+    return !this.getPlantCarrier(plant);
+  };
+
   Game.prototype.isHiddenCell = function (x, y) {
     if (MAP.trees.some(function (cell) { return cell[0] === x && cell[1] === y; })) return true;
-    return !!this.getPlantAt(x, y);
+    return this.isPlantHiddenSource(this.getPlantAt(x, y));
   };
 
   Game.prototype.isUnitInHiddenTerrain = function (unit) {
@@ -467,9 +472,10 @@
       if (!hiddenKeys[key]) { hiddenKeys[key] = true; starts.push({ x: cell[0], y: cell[1] }); }
     });
     (this.plants || []).forEach(function (plant) {
+      if (!this.isPlantHiddenSource(plant)) return;
       var key = plant.x + ',' + plant.y;
       if (!hiddenKeys[key]) { hiddenKeys[key] = true; starts.push({ x: plant.x, y: plant.y }); }
-    });
+    }, this);
     var seen = {};
     var zones = [];
     starts.forEach(function (start) {
@@ -921,9 +927,17 @@
     return this.getPeriod().night;
   };
 
+  Game.prototype.getEffectiveMove = function (unit) {
+    if (!unit) return 0;
+    var move = unit.move;
+    if (this.isNight() && unit.type !== 'velo' && move >= 2) move -= 1;
+    return move;
+  };
+
   Game.prototype.getScutMoveBonus = function (unit) {
     if (!unit || unit.type !== 'scut' || !unit.alive) return 0;
-    var enemies = this.getEnemies(unit.team);
+    var self = this;
+    var enemies = this.getEnemies(unit.team).filter(function (enemy) { return self.isUnitVisibleTo(unit.team, enemy); });
     var near2 = enemies.some(function (enemy) { return distance(unit, enemy) <= 2; });
     var near3 = enemies.some(function (enemy) { return distance(unit, enemy) <= 3; });
     var bonus = near2 ? 1 : 0;
@@ -1144,6 +1158,7 @@
       if (!carryPlant) return { ok: false, error: '没有可衔食的植物。', events: events };
       unit.turn.skillUsed = true;
       unit.skillReadyRound = this.round + def.skillCd + 1;
+      carryPlant.rooted = false;
       if (carryPlant.x !== unit.x || carryPlant.y !== unit.y) {
         carryPlant.x = unit.x;
         carryPlant.y = unit.y;
@@ -1346,7 +1361,7 @@
     if (target.type === 'velo' && opts.isAttack && opts.source && opts.source.alive && target.status.dodgeUsed < 2 &&
         !target.status.hook && (!target.status.hookReceived || target.status.hookReceived.length === 0) &&
         this.isInFrontOrSideArc(target, opts.source)) {
-      var dodgeChance = Math.max(0, (target.move - opts.source.move) * 0.125);
+      var dodgeChance = Math.max(0, (this.getEffectiveMove(target) - this.getEffectiveMove(opts.source)) * 0.125);
       if (dodgeChance > 0 && this.rng() < dodgeChance) {
         target.status.dodgeUsed += 1;
         this.pushLog(events, target.name + ' 展开翠羽，闪避了 ' + opts.source.name + ' 的攻击！', 'dodge');
@@ -1430,8 +1445,8 @@
     });
 
     if (target.alive && opts.isAttack && this.isUnitInHiddenTerrain(target) && target.status.revealedUntil <= this.round) {
-      target.status.revealedUntil = this.round;
-      this.pushLog(events, target.name + ' 在隐藏中被击中，位置暴露了。', 'status', target.id);
+      target.status.revealedUntil = this.round + 1;
+      this.pushLog(events, target.name + ' 在隐藏中被击中，位置暴露到下一回合。', 'status', target.id);
       events.push({ type: 'status', unitId: target.id, status: 'revealed' });
     }
 
@@ -1675,6 +1690,7 @@
     unit.turn.moved = true;
     var carried = this.getCarriedPlant(unit);
     if (carried) {
+      carried.rooted = false;
       carried.x = x;
       carried.y = y;
       events.push({ type: 'plant_moved', unitId: unit.id, plantId: carried.id, x: x, y: y });
@@ -2010,7 +2026,7 @@
     if (unit.status.carrying) list.push({ key: 'carrying', label: '衔食中 · 植物跟随移动', short: '衔' });
     var scutBonus = unit.type === 'scut' ? this.getScutMoveBonus(unit) : 0;
     if (scutBonus > 0) list.push({ key: 'scut-move', label: '衔枚疾走 · 行动力 +' + scutBonus, short: '疾' });
-    if (unit.status.revealedUntil && this.round <= unit.status.revealedUntil) list.push({ key: 'revealed', label: '暴露 · 本回合可见', short: '露' });
+    if (unit.status.revealedUntil && this.round <= unit.status.revealedUntil) list.push({ key: 'revealed', label: '暴露 · 第 ' + unit.status.revealedUntil + ' 回合结束前可见', short: '露' });
     var hiddenZone = null;
     this.getFootprint(unit).forEach(function (cell) {
       if (!hiddenZone) hiddenZone = this.getHiddenZoneAt(cell.x, cell.y);
@@ -2067,7 +2083,7 @@
     };
     candidates.forEach(function (pool) {
       shuffle(pool).slice(0, 5).forEach(function (cell) {
-        self.plants.push({ id: 'plant-' + (self.nextPlantId++), x: cell.x, y: cell.y, kind: cell.kind, charges: 2 });
+        self.plants.push({ id: 'plant-' + (self.nextPlantId++), x: cell.x, y: cell.y, kind: cell.kind, charges: 2, rooted: true });
       });
     });
   };
@@ -2098,11 +2114,11 @@
   Game.prototype.getCarryablePlant = function (unit) {
     if (!unit || unit.type !== 'scut' || unit.status.carrying) return null;
     var own = this.getPlantAt(unit.x, unit.y);
-    if (own) return own;
+    if (own && !this.getPlantCarrier(own)) return own;
     var cells = this.getFacingCells(unit);
     for (var i = 0; i < cells.length; i++) {
       var plant = this.getPlantAt(cells[i].x, cells[i].y);
-      if (plant) return plant;
+      if (plant && !this.getPlantCarrier(plant)) return plant;
     }
     return null;
   };
@@ -2124,6 +2140,7 @@
     var events = [];
     var unit = this.getUnit(unitId);
     if (!unit || !unit.alive) return { ok: false, error: '找不到该单位。', events: events };
+    if (this.phase !== 'battle' || unit.team !== this.activeTeam) return { ok: false, error: '当前不是本方行动回合。', events: events };
     if (!unit.status.carrying) return { ok: false, error: '当前没有衔着植物。', events: events };
     if (unit.status.eating) return { ok: false, error: '进食中无法放下植物。', events: events };
     var plant = this.dropCarriedPlant(unit, events);
@@ -2227,7 +2244,7 @@
     if (plant.charges <= 0) {
       this.plants = this.plants.filter(function (p) { return p !== plant; });
       this.pushLog(events, '该植物的可食部分已被吃光，本局不再生长。', 'status');
-      events.push({ type: 'plant_removed', x: plant.x, y: plant.y });
+      events.push({ type: 'plant_removed', unitId: unit.id, x: plant.x, y: plant.y });
     }
     return true;
   };
