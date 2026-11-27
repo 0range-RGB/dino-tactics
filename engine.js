@@ -2036,12 +2036,15 @@
     this.plants = [];
     var waters = [];
     var occupied = {};
+    var planted = {};
     this.units.forEach(function (unit) {
       if (!unit.alive) return;
       self.getFootprint(unit).forEach(function (cell) { occupied[cell.x + ',' + cell.y] = true; });
     });
     var add = function (x, y, kind) {
-      if (occupied[x + ',' + y]) return;
+      var key = x + ',' + y;
+      if (occupied[key] || planted[key]) return;
+      planted[key] = true;
       self.plants.push({ id: 'plant-' + (self.nextPlantId++), x: x, y: y, kind: kind, charges: 2 });
     };
     for (var y = 0; y < BOARD_SIZE; y++) {
