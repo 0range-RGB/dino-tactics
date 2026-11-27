@@ -137,7 +137,30 @@ function broadcastPresence(room) {
 function snapshotForTeam(game, team) {
   const snap = game.snapshot();
   if (game.phase === 'battle') {
-    snap.hiddenCells = game.getHiddenCellsForTeam(team);
+    const hiddenCells = game.getHiddenCellsForTeam(team);
+    const hiddenByUnit = new Map();
+    for (const cell of hiddenCells) {
+      if (!hiddenByUnit.has(cell.unitId)) hiddenByUnit.set(cell.unitId, new Set());
+      hiddenByUnit.get(cell.unitId).add(cell.x + ',' + cell.y);
+    }
+    const fullyHidden = new Set();
+    for (const unit of snap.units) {
+      if (unit.team === team) continue;
+      const live = game.getUnit(unit.id);
+      if (!live) continue;
+      const hiddenKeys = hiddenByUnit.get(unit.id);
+      if (!hiddenKeys || !hiddenKeys.size) continue;
+      const cells = game.getFootprint(live);
+      if (cells.length && cells.every((cell) => hiddenKeys.has(cell.x + ',' + cell.y))) fullyHidden.add(unit.id);
+    }
+    // 完全隐藏的单位不再下发坐标；客户端只显示原地形。
+    snap.units = snap.units.filter((unit) => !fullyHidden.has(unit.id));
+    snap.hiddenCells = hiddenCells.filter((cell) => !fullyHidden.has(cell.unitId));
+    // 敌方被衔着的植物也不下发，避免通过植物坐标定位隐藏单位。
+    const carriedByEnemy = new Set(game.units
+      .filter((unit) => unit.team !== team && unit.status.carrying)
+      .map((unit) => unit.status.carrying));
+    snap.plants = (snap.plants || []).filter((plant) => !carriedByEnemy.has(plant.id));
   }
   if (game.phase === 'deploy') {
     for (const unit of snap.units) {
@@ -160,19 +183,20 @@ function eventsForTeam(room, team, events) {
     // 布阵阶段过滤掉对手的移动/转向事件，避免从事件坐标反推布局。
     return (events || []).filter((ev) => !ev.unitId || ownIds.has(ev.unitId));
   }
-  // 战斗中，隐藏单位的坐标与路径不应通过事件泄露。
+  // 战斗中，隐藏单位的所有事件都不应携带坐标或效果细节。
   return (events || []).map((ev) => {
-    const uid = ev.unitId || ev.sourceId;
-    const unit = uid ? game.getUnit(uid) : null;
-    if (!unit || unit.team === team || game.isUnitVisibleTo(team, unit)) return ev;
-    if (ev.type === 'move') return { type: 'move', unitId: unit.id, hidden: true };
-    if (ev.type === 'skill') return { type: 'skill', unitId: unit.id, hidden: true };
-    if (ev.type === 'plant_moved' || ev.type === 'plant_picked' || ev.type === 'plant_dropped' || ev.type === 'carry_start' || ev.type === 'carry_end') {
-      return { type: ev.type, unitId: unit.id, hidden: true };
+    const ids = [ev.unitId, ev.sourceId].filter(Boolean);
+    let hiddenUnit = null;
+    for (const id of ids) {
+      const unit = game.getUnit(id);
+      if (unit && unit.team !== team && !game.isUnitVisibleTo(team, unit)) {
+        hiddenUnit = unit;
+        break;
+      }
     }
-    if (ev.type === 'rotate' || ev.type === 'facing') return { type: 'facing', unitId: unit.id, hidden: true };
+    if (!hiddenUnit) return ev;
     if (ev.type === 'log') return Object.assign({}, ev, { text: '雾中有恐龙移动。' });
-    return ev;
+    return { type: 'hidden', originalType: ev.type, unitId: hiddenUnit.id, hidden: true };
   });
 }
 
