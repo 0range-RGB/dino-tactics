@@ -1034,6 +1034,15 @@
     var g = state.game;
     if (!g) { els.fogLayer.innerHTML = ''; return; }
     var hidden = hiddenCellsForViewer();
+    var hiddenKeys = {};
+    hidden.forEach(function (cell) { hiddenKeys[cell.x + ',' + cell.y] = true; });
+    // 完全隐藏的单位整只不渲染，也不在本地显示雾格标出占位。
+    hidden = hidden.filter(function (cell) {
+      var unit = g.getUnit(cell.unitId);
+      if (!unit) return true;
+      var footprint = g.getFootprint(unit);
+      return !footprint.every(function (part) { return hiddenKeys[part.x + ',' + part.y]; });
+    });
     var html = '';
     (hidden || []).forEach(function (cell) {
       var terrain = E.MAP && E.MAP.terrain[cell.y] ? E.MAP.terrain[cell.y][cell.x] : 'F';
