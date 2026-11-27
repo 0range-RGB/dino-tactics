@@ -2036,32 +2036,39 @@
     this.plants = [];
     var waters = [];
     var occupied = {};
-    var planted = {};
+    var candidates = [[], []];
     this.units.forEach(function (unit) {
       if (!unit.alive) return;
       self.getFootprint(unit).forEach(function (cell) { occupied[cell.x + ',' + cell.y] = true; });
     });
-    var add = function (x, y, kind) {
-      var key = x + ',' + y;
-      if (occupied[key] || planted[key]) return;
-      planted[key] = true;
-      self.plants.push({ id: 'plant-' + (self.nextPlantId++), x: x, y: y, kind: kind, charges: 2 });
-    };
     for (var y = 0; y < BOARD_SIZE; y++) {
       for (var x = 0; x < BOARD_SIZE; x++) {
         if (MAP.terrain[y][x] === 'W') waters.push({ x: x, y: y });
       }
     }
-    for (var gy = 0; gy < BOARD_SIZE; gy++) {
-      for (var gx = 0; gx < BOARD_SIZE; gx++) {
-        if (MAP.terrain[gy][gx] !== 'G') continue;
-        var nearWater = waters.some(function (w) { return Math.max(Math.abs(w.x - gx), Math.abs(w.y - gy)) <= 2; });
-        if (nearWater && this.rng() < 0.5) add(gx, gy, 'grass');
+    for (var cy = 0; cy < BOARD_SIZE; cy++) {
+      for (var cx = 0; cx < BOARD_SIZE; cx++) {
+        if (occupied[cx + ',' + cy]) continue;
+        var terrain = MAP.terrain[cy][cx];
+        var isTree = MAP.trees.some(function (cell) { return cell[0] === cx && cell[1] === cy; });
+        var nearWater = terrain === 'G' && waters.some(function (w) { return Math.max(Math.abs(w.x - cx), Math.abs(w.y - cy)) <= 2; });
+        if (!nearWater && !(terrain === 'F' && isTree)) continue;
+        candidates[cy < BOARD_SIZE / 2 ? 0 : 1].push({ x: cx, y: cy, kind: terrain === 'F' ? 'forest' : 'grass' });
       }
     }
-    MAP.trees.forEach(function (cell) {
-      var tx = cell[0], ty = cell[1];
-      if (MAP.terrain[ty][tx] === 'F' && self.rng() < 0.7) add(tx, ty, 'forest');
+    var shuffle = function (list) {
+      for (var i = list.length - 1; i > 0; i--) {
+        var j = Math.min(i, Math.floor(self.rng() * (i + 1)));
+        var tmp = list[i];
+        list[i] = list[j];
+        list[j] = tmp;
+      }
+      return list;
+    };
+    candidates.forEach(function (pool) {
+      shuffle(pool).slice(0, 5).forEach(function (cell) {
+        self.plants.push({ id: 'plant-' + (self.nextPlantId++), x: cell.x, y: cell.y, kind: cell.kind, charges: 2 });
+      });
     });
   };
 
