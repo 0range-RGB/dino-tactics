@@ -901,11 +901,12 @@ test('地狱溪组地图为 10×10 四类地形', () => {
   ]);
 });
 
-test('草地与杉树林地按概率在开局生长植物', () => {
+test('开局上/下半区各生成五个可食植物', () => {
   const g = new E.Game({ blueTeam: ['dummy'], redTeam: ['dummy'], deployOnly: true, rng: () => 0 });
-  assert.strictEqual(g.plants.length, 58);
+  assert.strictEqual(g.plants.length, 10);
   const occupied = new Set();
   const plantCells = new Set();
+  const halfCounts = [0, 0];
   g.units.forEach((unit) => g.getFootprint(unit).forEach((cell) => occupied.add(cell.x + ',' + cell.y)));
   g.plants.forEach((plant) => {
     assert.strictEqual(plant.charges, 2);
@@ -913,11 +914,13 @@ test('草地与杉树林地按概率在开局生长植物', () => {
     const plantKey = plant.x + ',' + plant.y;
     assert.strictEqual(plantCells.has(plantKey), false, '每格最多生成 1 个植物');
     plantCells.add(plantKey);
+    halfCounts[plant.y < E.BOARD_SIZE / 2 ? 0 : 1] += 1;
     const terrain = E.MAP.terrain[plant.y][plant.x];
     assert.ok(terrain === 'G' || E.MAP.trees.some(([x, y]) => x === plant.x && y === plant.y));
   });
-  const empty = new E.Game({ blueTeam: ['dummy'], redTeam: ['dummy'], deployOnly: true, rng: () => 1 });
-  assert.strictEqual(empty.plants.length, 0);
+  assert.deepStrictEqual(halfCounts, [5, 5]);
+  const other = new E.Game({ blueTeam: ['dummy'], redTeam: ['dummy'], deployOnly: true, rng: () => 0.5 });
+  assert.strictEqual(other.plants.length, 10);
 });
 
 test('可食植物必须位于朝向一格，并需要一回合完成', () => {
