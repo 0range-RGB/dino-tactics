@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 70 项');
+console.log('\n测试套件：10×10 棋盘 · 75 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -1369,6 +1369,79 @@ test('夜晚基础行动力减益，技能加行动力不受影响', () => {
   assert.strictEqual(trex.turn.moveLeft, 2);
   assert.ok(g2.useSkill(trex.id).ok);
   assert.strictEqual(trex.turn.moveLeft, 4);
+});
+
+test('被衔住或放下的植物不提供隐藏', () => {
+  const g = new E.Game({ blueTeam: ['scut'], redTeam: ['dummy'], deployOnly: true, rng: () => 0.5 });
+  const s = g.getUnit('blue-1');
+  place(s, 2, 5, 'N');
+  g.plants = [{ id: 'rooted-plant', x: 2, y: 5, kind: 'grass', charges: 2, rooted: true }];
+  g.phase = 'battle'; g.activeTeam = 'blue'; s.skillReadyRound = 1;
+  assert.strictEqual(g.isHiddenCell(2, 5), true);
+  assert.ok(g.useSkill(s.id).ok);
+  assert.strictEqual(s.status.carrying, 'rooted-plant');
+  assert.strictEqual(g.isHiddenCell(2, 5), false);
+  assert.ok(g.endCarry(s.id).ok);
+  assert.strictEqual(g.getPlantAt(2, 5).rooted, false);
+  assert.strictEqual(g.isHiddenCell(2, 5), false);
+});
+
+test('两只小盾龙不能同时衔同一株植物', () => {
+  const g = make(['scut', 'scut'], ['dummy']);
+  const a = g.getUnit('blue-1');
+  const b = g.getUnit('blue-2');
+  place(a, 5, 5, 'N');
+  place(b, 5, 6, 'N');
+  g.plants = [{ id: 'shared-plant', x: 5, y: 5, kind: 'grass', charges: 2, rooted: true }];
+  g.activeTeam = 'blue'; a.skillReadyRound = 1; b.skillReadyRound = 1;
+  assert.ok(g.useSkill(a.id).ok);
+  assert.strictEqual(g.getCarryablePlant(b), null);
+  assert.strictEqual(g.useSkill(b.id).ok, false);
+});
+
+test('不能在对方回合放下其衔食植物', () => {
+  const g = make(['dummy'], ['scut']);
+  const s = g.getUnit('red-2');
+  place(s, 5, 5, 'N');
+  g.plants = [{ id: 'enemy-carried', x: 5, y: 5, kind: 'grass', charges: 2, rooted: true }];
+  g.activeTeam = 'red'; s.skillReadyRound = 1;
+  assert.ok(g.useSkill(s.id).ok);
+  g.activeTeam = 'blue';
+  assert.strictEqual(g.endCarry(s.id).ok, false);
+  g.activeTeam = 'red';
+  assert.strictEqual(g.endCarry(s.id).ok, true);
+});
+
+test('隐藏单位受击后暴露延续到下一回合', () => {
+  const g = new E.Game({ blueTeam: ['velo'], redTeam: ['leso'], deployOnly: true, rng: () => 0.5 });
+  const src = g.getUnit('blue-1');
+  const target = g.getUnit('red-2');
+  place(src, 0, 0, 'N');
+  place(target, 3, 0, 'N');
+  g.phase = 'battle'; g.round = 3;
+  assert.ok(g.getHiddenCellsForTeam('blue').some((c) => c.unitId === target.id));
+  g._damage(target, 1, { source: src, kind: 'attack', isAttack: true }, []);
+  assert.strictEqual(target.status.revealedUntil, 4);
+  assert.strictEqual(g.getHiddenCellsForTeam('blue').some((c) => c.unitId === target.id), false);
+  g.round = 4;
+  assert.strictEqual(g.getHiddenCellsForTeam('blue').some((c) => c.unitId === target.id), false);
+  g.round = 5;
+  assert.ok(g.getHiddenCellsForTeam('blue').some((c) => c.unitId === target.id));
+});
+
+test('夜晚会降低攻击方行动力并提高闪避率', () => {
+  const g = make(['leso'], ['velo']);
+  const src = g.getUnit('blue-1');
+  const v = g.getUnit('red-2');
+  place(src, 5, 3, 'N');
+  place(v, 5, 5, 'N');
+  g.rng = () => 0.3;
+  let res = g._damage(v, 1, { source: src, kind: 'attack', isAttack: true }, []);
+  assert.strictEqual(res.dodged, undefined);
+  v.hp = 3; v.armor = 1; v.status.dodgeUsed = 0;
+  g.round = 6;
+  res = g._damage(v, 1, { source: src, kind: 'attack', isAttack: true }, []);
+  assert.strictEqual(res.dodged, true);
 });
 
 console.log('\n通过 ' + passed + ' 项测试' + (process.exitCode ? '，存在失败' : '。'));
