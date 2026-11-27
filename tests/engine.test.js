@@ -905,10 +905,14 @@ test('草地与杉树林地按概率在开局生长植物', () => {
   const g = new E.Game({ blueTeam: ['dummy'], redTeam: ['dummy'], deployOnly: true, rng: () => 0 });
   assert.strictEqual(g.plants.length, 58);
   const occupied = new Set();
+  const plantCells = new Set();
   g.units.forEach((unit) => g.getFootprint(unit).forEach((cell) => occupied.add(cell.x + ',' + cell.y)));
   g.plants.forEach((plant) => {
     assert.strictEqual(plant.charges, 2);
     assert.strictEqual(occupied.has(plant.x + ',' + plant.y), false);
+    const plantKey = plant.x + ',' + plant.y;
+    assert.strictEqual(plantCells.has(plantKey), false, '每格最多生成 1 个植物');
+    plantCells.add(plantKey);
     const terrain = E.MAP.terrain[plant.y][plant.x];
     assert.ok(terrain === 'G' || E.MAP.trees.some(([x, y]) => x === plant.x && y === plant.y));
   });
