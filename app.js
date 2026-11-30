@@ -860,7 +860,8 @@
       var x = Number(cell.dataset.x);
       var y = Number(cell.dataset.y);
       var k = x + ',' + y;
-      cell.classList.remove('move-range', 'attack-range', 'skill-range', 'selected-cell', 'corpse-cell', 'deploy-range', 'deploy-zone', 'vision-cell');
+      cell.classList.remove('move-range', 'attack-range', 'skill-range', 'selected-cell', 'corpse-cell', 'deploy-range', 'deploy-zone', 'vision-cell', 'hidden-effect-cell');
+      cell.classList.toggle('hidden-effect-cell', g.isHiddenCell(x, y));
 
       // 尸体标记在独立图层，这里只给底色。
       for (var c = 0; c < g.corpses.length; c++) {
@@ -3177,7 +3178,7 @@
         '<p>双方各有一支容量为 <b>' + E.TEAM_CAPACITY + '</b> 的恐龙军团，在 10 × 10 的方格战场上轮流行动。开局先在各自半场布阵，再进入战斗；消灭对方全部恐龙即可获胜。</p>' +
         '<div class="rule-grid">' +
           '<div class="rule-box"><strong>地图 · 地狱溪组</strong><span>深绿色为林地，黄色为沙地，浅绿色为草地，蓝色为浅水。<i class="terrain-swatch terrain-f"></i>林地 <i class="terrain-swatch terrain-s"></i>沙地 <i class="terrain-swatch terrain-g"></i>草地 <i class="terrain-swatch terrain-w"></i>浅水。地形决定可食植物的生长条件，不改变移动与攻击规则。</span></div>' +
-          '<div class="rule-box"><strong>隐藏区</strong><span>带杉树的林地格，以及原地生长有可食植物的草地格，具有隐藏效果；被衔住或已经放下的植物不提供隐藏。上下左右相连的隐藏格组成同一个隐藏区。隐藏判定按占格进行；敌方视角下只要单位有任一占格隐藏，就不渲染其整只棋子贴图，只显示对应格原地形。完全隐藏的单位不能被攻击、选为技能目标或点击查看详情。联机对敌方脱敏移动/朝向事件。当己方视觉格本身位于隐藏区时，同一隐藏区互相可见，并可揭示该视觉格周围一圈内的敌方隐藏格。隐藏单位发动普通攻击或攻击性技能后，在当前回合暴露；在隐藏中被击中时，暴露持续到下一回合结束。</span></div>' +
+          '<div class="rule-box"><strong>隐藏区</strong><span>带杉树的林地格，以及原地生长有可食植物的草地格，具有隐藏效果；被衔住或已经放下的植物不提供隐藏。隐藏效果格亮度降低 50%，上下左右相连的隐藏格组成同一个隐藏区。隐藏判定按占格进行；敌方视角下只要单位有任一占格隐藏，就不渲染其整只棋子贴图，只显示对应格原地形。完全隐藏的单位不能被攻击、选为技能目标或点击查看详情。联机对敌方脱敏移动/朝向事件。当己方视觉格本身位于隐藏区时，同一隐藏区互相可见，并可揭示该视觉格周围一圈内的敌方隐藏格。隐藏单位发动普通攻击或攻击性技能后，在当前回合暴露；在隐藏中被击中时，暴露持续到下一回合结束。</span></div>' +
           '<div class="rule-box"><strong>视觉格</strong><span>小型恐龙以自身所占格为视觉格；中型恐龙以朝向最前方的一格为视觉格；大型恐龙有左前、右前两个视觉格。选中单位时棋盘上会以金色描边显示。</span></div>' +
           '<div class="rule-box"><strong>可食植物</strong><span>开局时，上半区与下半区各生成 5 个可食植物，位置从距离浅水两格以内的草地和带杉树的林地中随机选择；每格最多生成 1 个可食植物。只有植食性恐龙（三角龙、剑龙、甲龙、勒苏维斯龙、小盾龙）能进食，且植物必须在朝向一格内。进食持续 1 回合：期间不能移动、攻击或使用技能，受到伤害 +20%；受到攻击会立即打断，不获得效果，植物也不会被消耗。完成进食恢复 1 点生命、消耗植物 1 次，并获得「进食完毕」：1 层持续 3 回合、行动力 +1；2 层持续 4 回合、行动力 +1，效果结束时恢复 2 点生命。植物最多被吃 2 次，吃光后本局不再生长。</span></div>' +
           '<div class="rule-box"><strong>小盾龙 · 衔食</strong><span>可衔起自身格或朝向前一格内的植物，优先自身格。植物跟随移动且其他单位不能食用，自身可食用；食完或手动结束后放下，放下的植物不再提供隐藏，也不会被重新视为原地生长。</span></div>' +
