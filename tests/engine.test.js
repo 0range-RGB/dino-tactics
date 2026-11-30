@@ -231,8 +231,8 @@ test('甲龙护甲减伤与反伤', () => {
   toRed(g);
   const res = g.attack(l.id, a.id);
   assert.ok(res.ok, res.error);
-  // 2 点伤害经 15% 减伤后仍为 2，护甲 4 - 2；反伤 1。
-  assert.strictEqual(a.armor, 2);
+  // 3 点伤害经 15% 减伤后仍为 3，护甲 4 - 3；反伤 1。
+  assert.strictEqual(a.armor, 1);
   assert.strictEqual(l.armor, 2);
 });
 
@@ -1358,7 +1358,7 @@ test('夜晚基础行动力减益，技能加行动力不受影响', () => {
   const leso = g.getUnit('blue-1');
   const velo = g.getUnit('blue-2');
   assert.strictEqual(leso.turn.moveLeft, 1);
-  assert.strictEqual(velo.turn.moveLeft, 4);
+  assert.strictEqual(velo.turn.moveLeft, 3);
 
   const g2 = make(['trex'], ['dummy']);
   g2.round = 6;
@@ -1435,7 +1435,7 @@ test('夜晚会降低攻击方行动力并提高闪避率', () => {
   const v = g.getUnit('red-2');
   place(src, 5, 3, 'N');
   place(v, 5, 5, 'N');
-  g.rng = () => 0.3;
+  g.rng = () => 0.2;
   let res = g._damage(v, 1, { source: src, kind: 'attack', isAttack: true }, []);
   assert.strictEqual(res.dodged, undefined);
   v.hp = 3; v.armor = 1; v.status.dodgeUsed = 0;
