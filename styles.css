@@ -763,7 +763,7 @@ button:focus-visible, [role="button"]:focus-visible {
 .plant-charges i.spent { background: rgba(168,240,139,.18); box-shadow: none; }
 .token-layer { z-index: 4; }
 .fog-layer { z-index: 5; }
-.fog-cell { position: absolute; width: 10%; height: 10%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.045); }
+.fog-cell { position: absolute; width: 10%; height: 10%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.045); filter: brightness(0.5); }
 .fog-cell.terrain-f { background-color: rgba(9,139,74,.56); background-image: linear-gradient(rgba(7,24,26,.18),rgba(7,24,26,.18)),url('assets/terrain/woodland.png'); background-size: cover; }
 .fog-cell.terrain-s { background-color: rgba(233,231,174,.48); background-image: linear-gradient(rgba(7,24,26,.08),rgba(7,24,26,.08)),url('assets/terrain/sand.png'); background-size: cover; }
 .fog-cell.terrain-g { background-color: rgba(207,255,112,.42); background-image: linear-gradient(rgba(7,24,26,.12),rgba(7,24,26,.12)),url('assets/terrain/grass.png'); background-size: cover; }
