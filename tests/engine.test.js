@@ -482,15 +482,14 @@ test('生命值低于 4 时改为普通击杀恢复', () => {
 });
 
 console.log('\n回合结算');
-test('回合结束恢复护甲、连续 3 回合未受伤恢复生命', () => {
+test('回合结束恢复护甲，且连续未受伤不再恢复生命', () => {
   const g = make(['anky'], ['leso']);
   const a = g.getUnit('blue-1');
   a.hp = 3; a.armor = 0; a.lastHitRound = 0;
   g.round = 3;
   g.endRound([]);
   assert.strictEqual(a.armor, 1);
-  assert.strictEqual(a.hp, 4);
-  assert.strictEqual(a.lastHitRound, 3);
+  assert.strictEqual(a.hp, 3);
 });
 
 test('流血倒计时结束后直接损失 1 点生命', () => {
