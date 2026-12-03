@@ -168,7 +168,7 @@
     [
       'battleApp', 'startScreen', 'roundNum', 'periodPill', 'turnPill', 'turnBanner', 'turnTitle', 'turnSub',
       'blueTeamPanel', 'redTeamPanel', 'blueKills', 'redKills', 'board', 'grid', 'tokenLayer',
-      'corpseLayer', 'plantLayer', 'fogLayer', 'effectLayer', 'moveLayer', 'boardHint', 'detailPanel', 'actionPanel', 'logList', 'logMeta',
+      'corpseLayer', 'plantLayer', 'meatLayer', 'fogLayer', 'effectLayer', 'moveLayer', 'boardHint', 'detailPanel', 'actionPanel', 'logList', 'logMeta',
       'boardViewport', 'btnZoomBoard',
       'btnEndTurnTop', 'btnSound', 'btnRules', 'btnRestart', 'btnStart', 'btnStartBottom', 'btnRulesStart',
       'btnRandom', 'btnDefault', 'buildTeams', 'startWarning', 'modeSelect', 'rulesModal',
@@ -880,6 +880,7 @@
 
     renderCorpses();
     renderPlants();
+    renderMeats();
     renderTokens();
     renderFog();
     if (deploying) renderDeployOverlay(selected, deployCells);
@@ -1013,6 +1014,16 @@
       '</span>';
     });
     els.plantLayer.innerHTML = html;
+  }
+
+  function renderMeats() {
+    if (!els.meatLayer) return;
+    if (!state.game || !state.game.meats) { els.meatLayer.innerHTML = ''; return; }
+    var html = '';
+    state.game.meats.forEach(function (meat) {
+      html += '<span class="meat" style="left:' + (meat.x / BOARD_SIZE * 100) + '%;top:' + (meat.y / BOARD_SIZE * 100) + '%;" title="肉块 · 肉食恐龙可进食一次">🥩</span>';
+    });
+    els.meatLayer.innerHTML = html;
   }
 
   function viewerTeamForVisibility() {
@@ -1267,6 +1278,7 @@
     var targets = g.getAttackTargets(selected);
     var moveLeft = g.getMoveLeft(selected);
     var corpseResume = canResumeDevour(selected);
+    var edibleMeats = SPECIES[selected.type].diet === 'carnivore' ? g.getFacingMeats(selected) : [];
     var ediblePlants = [];
     if (SPECIES[selected.type].diet === 'herbivore') {
       if (selected.status.carrying) {
@@ -1313,6 +1325,9 @@
         (corpseResume ? '<button type="button" class="action-btn devour" data-action="resume-devour"><span class="action-icon">食</span><span class="action-copy"><b>继续吞食</b><small>消耗本回合，恢复 1 点生命</small></span></button>' : '') +
         ediblePlants.map(function (plant) {
           return '<button type="button" class="action-btn" data-action="eat-plant" data-x="' + plant.x + '" data-y="' + plant.y + '" ' + (controlsLocked ? 'disabled' : '') + '><span class="action-icon">' + (plant.kind === 'forest' ? '🌲' : '🌿') + '</span><span class="action-copy"><b>开始进食</b><small>持续 1 回合 · 受攻击会被打断 · 剩余 ' + plant.charges + ' 次</small></span><span class="action-key">进食</span></button>';
+        }).join('') +
+        edibleMeats.map(function (meat) {
+          return '<button type="button" class="action-btn" data-action="eat-meat" data-x="' + meat.x + '" data-y="' + meat.y + '" ' + (controlsLocked ? 'disabled' : '') + '><span class="action-icon">🥩</span><span class="action-copy"><b>进食肉块</b><small>持续 1 回合 · 受攻击会被打断 · 消耗肉块</small></span><span class="action-key">进食</span></button>';
         }).join('') +
         (targets.length ? '<div class="action-btn attack" style="cursor:default"><span class="action-icon">⚔</span><span class="action-copy"><b>攻击 · ' + targets.length + ' 个目标</b><small>点击棋盘上红色高亮的敌人</small></span><span class="action-key">相邻</span></div>' : '') +
       '</div>' +
@@ -2342,8 +2357,10 @@
         ringAt(ev.x, ev.y, 'heal');
         flashToken(ev.unitId, 'healed');
         Sound.heal();
-      } else if (ev.type === 'eat_started') {
+      } else if (ev.type === 'eat_started' || ev.type === 'meat_eat_started') {
         toast('开始进食，持续一回合；期间受到攻击会被打断');
+      } else if (ev.type === 'meat_eaten') {
+        toast('进食肉块完毕，获得「进食完毕」' + ev.stacks + ' 层');
       } else if (ev.type === 'eat_complete') {
         ringAt(ev.x, ev.y, 'heal');
         toast('进食完毕，获得「进食完毕」' + ev.stacks + ' 层，效果结束时恢复生命');
@@ -2723,6 +2740,8 @@
         submitAction({ type: 'escapeHook', unitId: unit.id });
       } else if (action === 'resume-devour') {
         submitAction({ type: 'resumeDevour', unitId: unit.id });
+      } else if (action === 'eat-meat') {
+        submitAction({ type: 'eatMeat', unitId: unit.id, x: Number(btn.dataset.x), y: Number(btn.dataset.y) });
       } else if (action === 'eat-plant') {
         submitAction({ type: 'eatPlant', unitId: unit.id, x: Number(btn.dataset.x), y: Number(btn.dataset.y) });
       } else if (action === 'end-unit') {
@@ -2855,10 +2874,16 @@
     var target = chooseAITarget(unit);
     var plants = SPECIES[unit.type].diet === 'herbivore' ? g.getFacingPlants(unit) : [];
     if (unit.status.carrying && g.getCarriedPlant(unit)) plants = [g.getCarriedPlant(unit)].concat(plants);
+    var meats = SPECIES[unit.type].diet === 'carnivore' ? g.getFacingMeats(unit) : [];
     var killNow = target && target.hp <= g.getAttack(unit) && canAIAttackThisTurn(unit, target);
-    if (plants.length && unit.hp < unit.maxHp && unit.hp <= unit.maxHp * 0.5 && (!target || !killNow)) {
-      var plant = plants[0];
-      await perform(function () { return g.eatPlant(unit.id, plant.x, plant.y); });
+    if ((plants.length || meats.length) && unit.hp < unit.maxHp && unit.hp <= unit.maxHp * 0.5 && (!target || !killNow)) {
+      if (plants.length) {
+        var plant = plants[0];
+        await perform(function () { return g.eatPlant(unit.id, plant.x, plant.y); });
+      } else {
+        var meat = meats[0];
+        await perform(function () { return g.eatMeat(unit.id, meat.x, meat.y); });
+      }
       return;
     }
     if (!target) {
@@ -3178,6 +3203,7 @@
           '<div class="rule-box"><strong>隐藏区</strong><span>带杉树的林地格，以及原地生长有可食植物的草地格，具有隐藏效果；被衔住或已经放下的植物不提供隐藏。隐藏效果格亮度降低 50%，上下左右相连的隐藏格组成同一个隐藏区。隐藏判定按占格进行；敌方视角下只要单位有任一占格隐藏，就不渲染其整只棋子贴图，只显示对应格原地形。完全隐藏的单位不能被攻击、选为技能目标或点击查看详情。联机对敌方脱敏移动/朝向事件。当己方视觉格本身位于隐藏区时，同一隐藏区互相可见，并可揭示该视觉格周围一圈内的敌方隐藏格。隐藏单位发动普通攻击或攻击性技能后，在当前回合暴露；在隐藏中被击中时，暴露持续到下一回合结束。</span></div>' +
           '<div class="rule-box"><strong>视觉格</strong><span>小型恐龙以自身所占格为视觉格；中型恐龙以朝向最前方的一格为视觉格；大型恐龙有左前、右前两个视觉格。选中单位时棋盘上会以金色描边显示。</span></div>' +
           '<div class="rule-box"><strong>可食植物</strong><span>开局时，上半区与下半区各生成 5 个可食植物，位置从距离浅水两格以内的草地和带杉树的林地中随机选择；每格最多生成 1 个可食植物。只有植食性恐龙（三角龙、剑龙、甲龙、勒苏维斯龙、小盾龙）能进食，且植物必须在朝向一格内。进食持续 1 回合：期间不能移动、攻击或使用技能，受到伤害 +20%；受到攻击会立即打断，不获得效果，植物也不会被消耗。完成进食消耗植物 1 次，不立即恢复生命，并获得「进食完毕」：1 层持续 3 回合，最后 2 回合行动力 +1，结束时恢复 1 点生命；2 层持续 4 回合，最后 3 回合行动力 +1，结束时恢复 2 点生命。植物最多被吃 2 次，吃光后本局不再生长。</span></div>' +
+          '<div class="rule-box"><strong>肉块</strong><span>单位死亡时，原占用的每一格各留下 1 个肉块。肉块只能由肉食恐龙在朝向一格内进食一次；进食持续 1 回合，期间无法行动、受到伤害 +20%，被攻击打断；完成后消耗肉块，并获得与进食植物相同的「进食完毕」效果。</span></div>' +
           '<div class="rule-box"><strong>小盾龙 · 衔食</strong><span>可衔起自身格或朝向前一格内的植物，优先自身格。植物跟随移动且其他单位不能食用，自身可食用；食完或手动结束后放下，放下的植物不再提供隐藏，也不会被重新视为原地生长。</span></div>' +
           '<div class="rule-box"><strong>异特龙 · 上颚撞刺</strong><span>下一次成功造成伤害的攻击附加 1 层流血；若目标原本已有流血，本次伤害 +1 并叠到 2 层。发动技能不消耗攻击，待发时可再次发动刷新。</span></div>' +
           '<div class="rule-box"><strong>开局布阵</strong><span>开局时双方可在本方半场任意空格放置恐龙并调整朝向，不消耗行动力。双方完成布阵后，蓝方先手进入第 1 回合。</span></div>' +
