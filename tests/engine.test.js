@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 78 项');
+console.log('\n测试套件：10×10 棋盘 · 79 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -535,14 +535,14 @@ test('第15回合起所有单位每回合失去1点生命', () => {
   const tr = g.getUnit('blue-1');
   const an = g.getUnit('red-2');
   g.round = 14;
-  g.units.forEach(u => { u.lastHitRound = 14; });
+  g.units.forEach(u => { u.lastHitRound = 14; u.lastAteRound = 14; });
   const trHp = tr.hp, anHp = an.hp, trArmor = tr.armor;
   g.endRound([]);
   assert.strictEqual(g.round, 15);
   assert.strictEqual(tr.hp, trHp);
   assert.strictEqual(an.hp, anHp);
 
-  g.units.forEach(u => { u.lastHitRound = 15; });
+  g.units.forEach(u => { u.lastHitRound = 15; u.lastAteRound = 15; });
   g.endRound([]);
   assert.strictEqual(tr.hp, trHp - 1);
   assert.strictEqual(an.hp, anHp - 1);
@@ -943,6 +943,7 @@ test('可食植物必须位于朝向一格，并消耗植物但不立即回血',
   assert.strictEqual(u.status.eating, null);
   assert.strictEqual(u.hp, 4);
   assert.strictEqual(g.getPlantAt(4, 4).charges, 1);
+  assert.strictEqual(u.lastAteRound, 2);
   assert.strictEqual(u.status.eatBuff, 1);
   assert.strictEqual(g.getMoveLeft(u), u.move);
 
@@ -1477,6 +1478,7 @@ test('肉食恐龙可以进食朝向一格内的肉块', () => {
   assert.ok(g.completeEating(t, []));
   assert.strictEqual(g.getMeatAt(5, 4), null);
   assert.strictEqual(t.hp, hp);
+  assert.strictEqual(t.lastAteRound, 2);
   assert.strictEqual(t.status.eatBuff, 1);
   assert.strictEqual(g.canEatMeat(t.id, 5, 4).allowed, false);
 });
@@ -1493,6 +1495,26 @@ test('肉块进食会被攻击打断且保留肉块', () => {
   assert.strictEqual(t.status.eating, null);
   assert.strictEqual(t.status.eatBuff, 0);
   assert.ok(g.getMeatAt(5, 4));
+});
+
+test('连续10回合未进食，每回合损失1点生命', () => {
+  const g = make(['trex'], ['dummy']);
+  const t = g.getUnit('blue-1');
+  t.lastAteRound = 0;
+  g.round = 9;
+  g.checkStarvation(t, []);
+  assert.strictEqual(t.hp, t.maxHp);
+  assert.strictEqual(t.armor, t.armorMax);
+  g.round = 10;
+  g.checkStarvation(t, []);
+  assert.strictEqual(t.hp, t.maxHp - 1);
+  assert.strictEqual(t.armor, t.armorMax);
+  g.round = 11;
+  g.checkStarvation(t, []);
+  assert.strictEqual(t.hp, t.maxHp - 2);
+  t.lastAteRound = 11;
+  g.checkStarvation(t, []);
+  assert.strictEqual(t.hp, t.maxHp - 2);
 });
 
 console.log('\n通过 ' + passed + ' 项测试' + (process.exitCode ? '，存在失败' : '。'));
