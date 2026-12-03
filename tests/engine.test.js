@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 75 项');
+console.log('\n测试套件：10×10 棋盘 · 78 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -1449,6 +1449,50 @@ test('夜晚会降低攻击方行动力并提高闪避率', () => {
   g.round = 6;
   res = g._damage(v, 1, { source: src, kind: 'attack', isAttack: true }, []);
   assert.strictEqual(res.dodged, true);
+});
+
+test('单位死亡时每格留下一个肉块', () => {
+  const g = make(['trike'], ['dummy']);
+  const t = g.getUnit('blue-1');
+  place(t, 4, 5, 'N');
+  g.killUnit(t, null, { deferVictory: true, creditKill: false }, []);
+  const cells = g.getFootprint(t);
+  assert.strictEqual(g.meats.length, 4);
+  cells.forEach((cell) => assert.ok(g.getMeatAt(cell.x, cell.y)));
+  assert.strictEqual(new Set(g.meats.map((m) => m.x + ',' + m.y)).size, 4);
+});
+
+test('肉食恐龙可以进食朝向一格内的肉块', () => {
+  const g = make(['trex'], ['dummy']);
+  const t = g.getUnit('blue-1');
+  place(t, 5, 5, 'N');
+  g.meats = [{ id: 'meat-test', x: 5, y: 4 }];
+  g.activeTeam = 'blue'; t.turn.done = false; t.turn.actionUsed = false;
+  const hp = t.hp;
+  assert.ok(g.canEatMeat(t.id, 5, 4).allowed);
+  assert.ok(g.eatMeat(t.id, 5, 4).ok);
+  assert.strictEqual(t.hp, hp);
+  assert.strictEqual(t.status.eating.food, 'meat');
+  g.round = 2;
+  assert.ok(g.completeEating(t, []));
+  assert.strictEqual(g.getMeatAt(5, 4), null);
+  assert.strictEqual(t.hp, hp);
+  assert.strictEqual(t.status.eatBuff, 1);
+  assert.strictEqual(g.canEatMeat(t.id, 5, 4).allowed, false);
+});
+
+test('肉块进食会被攻击打断且保留肉块', () => {
+  const g = make(['trex'], ['dummy']);
+  const t = g.getUnit('blue-1');
+  const attacker = g.getUnit('red-2');
+  place(t, 5, 5, 'N');
+  g.meats = [{ id: 'meat-interrupt', x: 5, y: 4 }];
+  g.activeTeam = 'blue'; t.turn.done = false; t.turn.actionUsed = false;
+  assert.ok(g.eatMeat(t.id, 5, 4).ok);
+  g._damage(t, 1, { source: attacker, kind: 'attack', isAttack: true }, []);
+  assert.strictEqual(t.status.eating, null);
+  assert.strictEqual(t.status.eatBuff, 0);
+  assert.ok(g.getMeatAt(5, 4));
 });
 
 console.log('\n通过 ' + passed + ' 项测试' + (process.exitCode ? '，存在失败' : '。'));
