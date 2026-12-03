@@ -184,7 +184,7 @@
       skillName: '上颚撞刺',
       skillDesc: '下一次成功造成伤害的攻击会附加 1 层流血；若目标原本已带有流血，这次攻击伤害 +1，并使流血叠加到 2 层。发动后仍可移动和攻击；已处于待发状态时可以再次发动，刷新待发效果。',
       passiveName: '春风赐生',
-      passiveDesc: '生命 ≥7 时每回合恢复 1 点；生命 4–6 时每 2 回合恢复 1 点；生命 1–3 时每 3 回合恢复 1 点。',
+      passiveDesc: '生命 ≥7 时每回合恢复 1 点；生命 4–6 时每 2 回合恢复 1 点；生命 1–3 时每 3 回合恢复 1 点。连续 5 回合未完成进食时失效，完成一次进食后重新生效。',
       skillType: 'active'
     },
     scut: {
@@ -393,6 +393,7 @@
           carrying: null,
           regenCounter: 0,
           regenTier: 0,
+          regenActive: true,
           hook: null,
           hookReceived: [],
           hookEscapeRound: 0
@@ -883,8 +884,24 @@
     this.startTeamTurn('blue', events);
   };
 
+  Game.prototype.refreshAlloRegen = function (unit, events) {
+    if (!unit || unit.type !== 'allo' || unit.status.regenActive) return;
+    unit.status.regenActive = true;
+    unit.status.regenCounter = 0;
+    unit.status.regenTier = 0;
+    this.pushLog(events, unit.name + ' 完成进食，「春风赐生」重新生效。', 'heal');
+    events.push({ type: 'status', unitId: unit.id, status: 'regen-restored' });
+  };
+
   Game.prototype.applyAllosaurusRegen = function (unit, events) {
     if (!unit || !unit.alive || unit.type !== 'allo') return;
+    if (!unit.status.regenActive) return;
+    if (this.round - (unit.lastAteRound || 0) >= 5) {
+      unit.status.regenActive = false;
+      this.pushLog(events, unit.name + ' 已连续 5 回合未完成进食，「春风赐生」失效。', 'status');
+      events.push({ type: 'status', unitId: unit.id, status: 'regen-disabled' });
+      return;
+    }
     var interval = unit.hp >= 7 ? 1 : unit.hp >= 4 ? 2 : 3;
     if (unit.status.regenTier !== interval) {
       unit.status.regenTier = interval;
@@ -2054,6 +2071,13 @@
     if (noFoodRounds >= 10) list.push({ key: 'hunger', label: '饥饿 · 每回合结束失去 1 点生命', short: '饥' });
     else if (noFoodRounds >= 8) list.push({ key: 'hunger-warning', label: '距饥饿 ' + (10 - noFoodRounds) + ' 回合', short: '饿' });
     if (unit.status.alloJaw) list.push({ key: 'allo-jaw', label: '上颚撞刺待发 · 下次伤害附加流血', short: '颚' });
+    if (unit.type === 'allo') {
+      if (!unit.status.regenActive) list.push({ key: 'regen-disabled', label: '春风赐生失效 · 完成一次进食后恢复', short: '枯' });
+      else {
+        var noEatForRegen = this.round - (unit.lastAteRound || 0);
+        if (noEatForRegen >= 3) list.push({ key: 'regen-warning', label: '距春风赐生失效 ' + (5 - noEatForRegen) + ' 回合', short: '春' });
+      }
+    }
     if (unit.status.carrying) list.push({ key: 'carrying', label: '衔食中 · 植物跟随移动', short: '衔' });
     var scutBonus = unit.type === 'scut' ? this.getScutMoveBonus(unit) : 0;
     if (scutBonus > 0) list.push({ key: 'scut-move', label: '衔枚疾走 · 行动力 +' + scutBonus, short: '疾' });
@@ -2326,6 +2350,7 @@
         return false;
       }
       unit.lastAteRound = this.round;
+      this.refreshAlloRegen(unit, events);
       var meatStacks = this.grantEatBuff(unit, events);
       this.meats = this.meats.filter(function (m) { return m !== meat; });
       this.pushLog(events, unit.name + ' 进食肉块完毕，获得「进食完毕」' + meatStacks + ' 层。', 'heal');
@@ -2340,6 +2365,7 @@
       return false;
     }
     unit.lastAteRound = this.round;
+    this.refreshAlloRegen(unit, events);
     var nextStacks = this.grantEatBuff(unit, events);
     plant.charges -= 1;
     if (unit.status.carrying === plant.id) {
