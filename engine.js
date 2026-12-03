@@ -839,7 +839,7 @@
 
     this.units.forEach(function (unit) {
       if (!unit.alive || self.phase !== 'battle') return;
-      self.checkNaturalRecovery(unit, events);
+      self.checkBleedFade(unit, events);
     });
 
     this.units.forEach(function (unit) {
@@ -918,15 +918,12 @@
     events.push({ type: 'starvation', unitId: unit.id, x: unit.x, y: unit.y });
   };
 
-  Game.prototype.checkNaturalRecovery = function (unit, events) {
+  Game.prototype.checkBleedFade = function (unit, events) {
     if (this.round - unit.lastHitRound < 3) return;
-    this.pushLog(events, unit.name + ' 已连续 3 回合未受到攻击伤害，恢复 1 点生命。', 'heal');
-    this.healUnit(unit, 1, events, '自然恢复');
-    if (unit.status.bleed.length > 0) {
-      unit.status.bleed.shift();
-      this.pushLog(events, unit.name + ' 的流血消退 1 层。', 'status');
-      events.push({ type: 'status', unitId: unit.id, status: 'bleed-fade' });
-    }
+    if (!unit.status.bleed.length) return;
+    unit.status.bleed.shift();
+    this.pushLog(events, unit.name + ' 已连续 3 回合未受到攻击伤害，流血消退 1 层。', 'status');
+    events.push({ type: 'status', unitId: unit.id, status: 'bleed-fade' });
     unit.lastHitRound = this.round;
   };
 
