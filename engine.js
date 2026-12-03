@@ -731,7 +731,9 @@
 
     this.getTeamUnits(team).forEach(function (unit) {
       if (!unit.alive) return;
-      var eatMoveBonus = (unit.status.eatBuff > 0 && self.round <= unit.status.eatBuffUntil) ? 1 : 0;
+      var eatRemaining = unit.status.eatBuffUntil - self.round;
+      var eatWindow = unit.status.eatBuff >= 2 ? 3 : 2;
+      var eatMoveBonus = (unit.status.eatBuff > 0 && eatRemaining > 0 && eatRemaining <= eatWindow) ? 1 : 0;
       var scutBonus = unit.type === 'scut' ? self.getScutMoveBonus(unit) : 0;
       var nightPenalty = self.isNight() && unit.type !== 'velo' && unit.move >= 2 ? 1 : 0;
       unit.turn = {
@@ -775,12 +777,9 @@
         var stacks = unit.status.eatBuff;
         unit.status.eatBuff = 0;
         unit.status.eatBuffUntil = 0;
-        if (stacks >= 2) {
-          var healed = self.healUnit(unit, 2, events, '进食完毕');
-          self.pushLog(events, unit.name + ' 的「进食完毕」结束，恢复 ' + healed + ' 点生命。', 'heal');
-        } else {
-          self.pushLog(events, unit.name + ' 的「进食完毕」效果结束。', 'status');
-        }
+        var healAmount = stacks >= 2 ? 2 : 1;
+        var healed = self.healUnit(unit, healAmount, events, '进食完毕');
+        self.pushLog(events, unit.name + ' 的「进食完毕」结束，恢复 ' + healed + ' 点生命。', 'heal');
         events.push({ type: 'status', unitId: unit.id, status: 'eat-buff-end', stacks: stacks });
       }
       if (unit.status.devour && !unit.status.devour.active && unit.hp >= 4) {
@@ -2033,7 +2032,10 @@
     }, this);
     if (hiddenZone) list.push({ key: 'hidden-zone', label: '隐藏区 #' + hiddenZone.id, short: '隐' });
     if (unit.status.eatBuff > 0 && this.round <= unit.status.eatBuffUntil) {
-      list.push({ key: 'eat-buff', label: '进食完毕 ' + unit.status.eatBuff + ' 层 · 行动力 +1 · 剩 ' + Math.max(0, unit.status.eatBuffUntil - this.round) + ' 回合', short: '食' });
+      var eatRemaining = Math.max(0, unit.status.eatBuffUntil - this.round);
+      var eatWindow = unit.status.eatBuff >= 2 ? 3 : 2;
+      var eatActive = eatRemaining > 0 && eatRemaining <= eatWindow;
+      list.push({ key: 'eat-buff', label: '进食完毕 ' + unit.status.eatBuff + ' 层 · 剩 ' + eatRemaining + ' 回合' + (eatActive ? ' · 行动力 +1' : ' · 末 ' + eatWindow + ' 回合行动力 +1'), short: '食' });
     }
     if (unit.status.devour) {
       if (unit.status.devour.active) list.push({ key: 'devour', label: '吞食 ' + unit.status.devour.progress + '/' + unit.status.devour.needed, short: '食' });
@@ -2228,7 +2230,6 @@
       events.push({ type: 'eat_interrupted', unitId: unit.id, x: eating.x, y: eating.y, reason: 'plant_missing' });
       return false;
     }
-    var healed = this.healUnit(unit, 1, events, '进食');
     var nextStacks = Math.min(2, (unit.status.eatBuff || 0) + 1);
     unit.status.eatBuff = nextStacks;
     unit.status.eatBuffUntil = this.round + (nextStacks >= 2 ? 4 : 3);
@@ -2238,7 +2239,7 @@
       this.pushLog(events, unit.name + ' 食用完毕，衔食结束。', 'status', unit.id);
       events.push({ type: 'carry_end', unitId: unit.id, plantId: plant.id, reason: 'eaten' });
     }
-    this.pushLog(events, unit.name + ' 进食完毕，恢复 ' + healed + ' 点生命，获得「进食完毕」' + nextStacks + ' 层。', 'heal');
+    this.pushLog(events, unit.name + ' 进食完毕，获得「进食完毕」' + nextStacks + ' 层。', 'heal');
     events.push({ type: 'eat_complete', unitId: unit.id, x: plant.x, y: plant.y, charges: plant.charges, stacks: nextStacks });
     events.push({ type: 'status', unitId: unit.id, status: 'eat-buff', stacks: nextStacks });
     if (plant.charges <= 0) {
