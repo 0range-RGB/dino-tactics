@@ -375,6 +375,7 @@
         alive: true,
         skillReadyRound: 1 + d.skillCd,
         lastHitRound: 0,
+        lastAteRound: 0,
         status: {
           bleed: [],
           formUntil: 0,
@@ -843,6 +844,11 @@
 
     this.units.forEach(function (unit) {
       if (!unit.alive || self.phase !== 'battle') return;
+      self.checkStarvation(unit, events);
+    });
+
+    this.units.forEach(function (unit) {
+      if (!unit.alive || self.phase !== 'battle') return;
       if (!unit.status.hook) return;
       if (unit.skillReadyRound <= self.round) return;
       unit.skillReadyRound += 1;
@@ -892,6 +898,24 @@
       this.pushLog(events, unit.name + ' 的「春风赐生」恢复 1 点生命。', 'heal');
       events.push({ type: 'status', unitId: unit.id, status: 'spring-heal' });
     }
+  };
+
+  Game.prototype.checkStarvation = function (unit, events) {
+    if (!unit || !unit.alive) return;
+    if (this.round - (unit.lastAteRound || 0) < 10) return;
+    this.pushLog(events, unit.name + ' 已连续 10 回合未进食，因饥饿失去 1 点生命。', 'damage');
+    this._damage(unit, 1, {
+      source: null,
+      kind: 'starvation',
+      isAttack: false,
+      ignoreArmor: true,
+      countsAsHit: false,
+      allowDevour: false,
+      creditKill: false,
+      noThorns: true,
+      deferVictory: true
+    }, events);
+    events.push({ type: 'starvation', unitId: unit.id, x: unit.x, y: unit.y });
   };
 
   Game.prototype.checkNaturalRecovery = function (unit, events) {
@@ -1587,6 +1611,7 @@
     }
     dev.active = true;
     dev.progress += 1;
+    unit.lastAteRound = this.round;
     this.healUnit(unit, 1, events, 'devour');
     this.pushLog(events, unit.name + ' 吞食 ' + corpse.name + '：进度 ' + dev.progress + '/' + dev.needed + '，恢复 1 点生命。', 'heal');
     events.push({ type: 'status', unitId: unit.id, status: 'devour-progress', progress: dev.progress, needed: dev.needed });
@@ -2028,6 +2053,9 @@
     if (this.isFormActive(unit)) list.push({ key: 'form', label: '反击形态', short: '刃' });
     if (unit.status.ankyLock) list.push({ key: 'lock', label: '被尾槌压制', short: '晕' });
     if (unit.status.eating) list.push({ key: 'eating', label: '进食中 · 第 ' + unit.status.eating.completeRound + ' 回合完成', short: '食' });
+    var noFoodRounds = this.round - (unit.lastAteRound || 0);
+    if (noFoodRounds >= 10) list.push({ key: 'hunger', label: '饥饿 · 每回合结束失去 1 点生命', short: '饥' });
+    else if (noFoodRounds >= 8) list.push({ key: 'hunger-warning', label: '距饥饿 ' + (10 - noFoodRounds) + ' 回合', short: '饿' });
     if (unit.status.alloJaw) list.push({ key: 'allo-jaw', label: '上颚撞刺待发 · 下次伤害附加流血', short: '颚' });
     if (unit.status.carrying) list.push({ key: 'carrying', label: '衔食中 · 植物跟随移动', short: '衔' });
     var scutBonus = unit.type === 'scut' ? this.getScutMoveBonus(unit) : 0;
@@ -2300,6 +2328,7 @@
         events.push({ type: 'eat_interrupted', unitId: unit.id, x: eating.x, y: eating.y, reason: 'meat_missing' });
         return false;
       }
+      unit.lastAteRound = this.round;
       var meatStacks = this.grantEatBuff(unit, events);
       this.meats = this.meats.filter(function (m) { return m !== meat; });
       this.pushLog(events, unit.name + ' 进食肉块完毕，获得「进食完毕」' + meatStacks + ' 层。', 'heal');
@@ -2313,6 +2342,7 @@
       events.push({ type: 'eat_interrupted', unitId: unit.id, x: eating.x, y: eating.y, reason: 'plant_missing' });
       return false;
     }
+    unit.lastAteRound = this.round;
     var nextStacks = this.grantEatBuff(unit, events);
     plant.charges -= 1;
     if (unit.status.carrying === plant.id) {
@@ -2361,6 +2391,7 @@
     g.hiddenEnabled = snapshot.hiddenEnabled !== false;
     g.night = !!snapshot.night;
     g.units = JSON.parse(JSON.stringify(snapshot.units));
+    g.units.forEach(function (unit) { if (typeof unit.lastAteRound !== 'number') unit.lastAteRound = 0; });
     g.corpses = JSON.parse(JSON.stringify(snapshot.corpses || []));
     g.plants = JSON.parse(JSON.stringify(snapshot.plants || []));
     g.meats = JSON.parse(JSON.stringify(snapshot.meats || []));
