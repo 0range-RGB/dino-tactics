@@ -753,9 +753,10 @@ button:focus-visible, [role="button"]:focus-visible {
 .cell.move-range:hover::before { background: rgba(79,209,181,.24); }
 .cell.attack-range:hover::before { background: rgba(255,106,78,.26); }
 
-.corpse-layer, .plant-layer, .token-layer, .fog-layer, .move-layer, .effect-layer { position: absolute; inset: 0; pointer-events: none; }
+.corpse-layer, .plant-layer, .meat-layer, .token-layer, .fog-layer, .move-layer, .effect-layer { position: absolute; inset: 0; pointer-events: none; }
 .corpse-layer { z-index: 2; }
-.plant-layer { z-index: 3; }
+.plant-layer, .meat-layer { z-index: 3; }
+.meat { position: absolute; width: 10%; height: 10%; display: grid; place-items: center; font-size: clamp(11px, 1.6vw, 21px); filter: drop-shadow(0 1px 3px rgba(0,0,0,.75)); }
 .plant { position: absolute; width: 10%; height: 10%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .plant-leaf { font-size: clamp(10px, 1.55vw, 20px); line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,.7)); }
 .plant-charges { display: flex; gap: 2px; }
