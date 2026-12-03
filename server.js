@@ -307,6 +307,9 @@ function applyGameAction(game, action) {
       case 'eatPlant':
         if (!intCoord(action.x) || !intCoord(action.y)) return { ok: false, error: '无效的植物坐标。' };
         return game.eatPlant(String(action.unitId || ''), action.x, action.y);
+      case 'eatMeat':
+        if (!intCoord(action.x) || !intCoord(action.y)) return { ok: false, error: '无效的肉块坐标。' };
+        return game.eatMeat(String(action.unitId || ''), action.x, action.y);
       case 'skill':
         return game.useSkill(String(action.unitId || ''), action.targetId ? String(action.targetId) : undefined);
       case 'rotate':
