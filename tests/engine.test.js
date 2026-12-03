@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 79 项');
+console.log('\n测试套件：10×10 棋盘 · 80 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -1514,6 +1514,33 @@ test('连续10回合未进食，每回合损失1点生命', () => {
   t.lastAteRound = 11;
   g.checkStarvation(t, []);
   assert.strictEqual(t.hp, t.maxHp - 2);
+});
+
+test('春风赐生连续5回合未进食失效，完成进食后恢复', () => {
+  const g = make(['allo'], ['dummy']);
+  const u = g.getUnit('blue-1');
+  place(u, 4, 5, 'N');
+  u.hp = 7; u.lastAteRound = 0;
+  g.round = 4;
+  g.applyAllosaurusRegen(u, []);
+  assert.strictEqual(u.hp, 8);
+  assert.strictEqual(u.status.regenActive, true);
+  u.hp = 7;
+  g.round = 5;
+  g.applyAllosaurusRegen(u, []);
+  assert.strictEqual(u.hp, 7);
+  assert.strictEqual(u.status.regenActive, false);
+
+  g.meats = [{ id: 'allo-recover-meat', x: 4, y: 4 }];
+  g.activeTeam = 'blue'; u.turn.done = false; u.turn.actionUsed = false;
+  assert.ok(g.eatMeat(u.id, 4, 4).ok);
+  g.round = 6;
+  assert.ok(g.completeEating(u, []));
+  assert.strictEqual(u.status.regenActive, true);
+  assert.strictEqual(u.lastAteRound, 6);
+  u.hp = 7;
+  g.applyAllosaurusRegen(u, []);
+  assert.strictEqual(u.hp, 8);
 });
 
 console.log('\n通过 ' + passed + ' 项测试' + (process.exitCode ? '，存在失败' : '。'));
