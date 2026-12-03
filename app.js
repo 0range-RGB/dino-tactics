@@ -1126,7 +1126,7 @@
         var label = first.short;
         if (first.key === 'bleed') label = '血' + unit.status.bleed.length;
         if (first.key === 'devour' || first.key === 'devour-pause') label = '食';
-        var badgeClass = first.key === 'bleed' ? 'bleed' : first.key === 'guard' ? 'guard' : first.key === 'devour' || first.key === 'devour-pause' ? 'devour' : first.key === 'assault' ? 'assault' : first.key === 'hook' ? 'hook' : first.key === 'hook-received' ? 'hook-received' : first.key === 'hook-cooldown' ? 'hook-cooldown' : first.key === 'eat-buff' ? 'eat-buff' : first.key === 'eating' ? 'eating' : first.key === 'hidden-zone' ? 'hidden-zone' : first.key === 'revealed' ? 'revealed' : first.key === 'allo-jaw' ? 'allo-jaw' : first.key === 'carrying' ? 'carrying' : first.key === 'scut-move' ? 'scut-move' : first.key === 'hunger' ? 'hunger' : first.key === 'hunger-warning' ? 'hunger-warning' : '';
+        var badgeClass = first.key === 'bleed' ? 'bleed' : first.key === 'guard' ? 'guard' : first.key === 'devour' || first.key === 'devour-pause' ? 'devour' : first.key === 'assault' ? 'assault' : first.key === 'hook' ? 'hook' : first.key === 'hook-received' ? 'hook-received' : first.key === 'hook-cooldown' ? 'hook-cooldown' : first.key === 'eat-buff' ? 'eat-buff' : first.key === 'eating' ? 'eating' : first.key === 'hidden-zone' ? 'hidden-zone' : first.key === 'revealed' ? 'revealed' : first.key === 'allo-jaw' ? 'allo-jaw' : first.key === 'carrying' ? 'carrying' : first.key === 'scut-move' ? 'scut-move' : first.key === 'hunger' ? 'hunger' : first.key === 'hunger-warning' ? 'hunger-warning' : first.key === 'regen-disabled' ? 'regen-disabled' : first.key === 'regen-warning' ? 'regen-warning' : '';
         badge = '<span class="token-status ' + badgeClass + '">' + label + '</span>';
       }
       var icon = dinoSvg(unit.type);
@@ -2366,6 +2366,10 @@
         toast('进食完毕，获得「进食完毕」' + ev.stacks + ' 层，效果结束时恢复生命');
       } else if (ev.type === 'eat_interrupted') {
         toast('进食被打断，未获得「进食完毕」');
+      } else if (ev.type === 'status' && ev.status === 'regen-disabled') {
+        toast('异特龙「春风赐生」失效：完成一次进食后恢复');
+      } else if (ev.type === 'status' && ev.status === 'regen-restored') {
+        toast('异特龙「春风赐生」重新生效');
       } else if (ev.type === 'starvation') {
         toast('饥饿：10 回合未进食，损失 1 点生命');
       } else if (ev.type === 'dodge') {
@@ -3208,7 +3212,7 @@
           '<div class="rule-box"><strong>饥饿</strong><span>任何恐龙连续 10 回合未进食时，从第 10 回合结束开始，每回合结束损失 1 点生命（无视护甲）。完成植物/肉块进食或吞食会刷新进食记录。</span></div>' +
           '<div class="rule-box"><strong>肉块</strong><span>单位死亡时，原占用的每一格各留下 1 个肉块。肉块只能由肉食恐龙在朝向一格内进食一次；进食持续 1 回合，期间无法行动、受到伤害 +20%，被攻击打断；完成后消耗肉块，并获得与进食植物相同的「进食完毕」效果。</span></div>' +
           '<div class="rule-box"><strong>小盾龙 · 衔食</strong><span>可衔起自身格或朝向前一格内的植物，优先自身格。植物跟随移动且其他单位不能食用，自身可食用；食完或手动结束后放下，放下的植物不再提供隐藏，也不会被重新视为原地生长。</span></div>' +
-          '<div class="rule-box"><strong>异特龙 · 上颚撞刺</strong><span>下一次成功造成伤害的攻击附加 1 层流血；若目标原本已有流血，本次伤害 +1 并叠到 2 层。发动技能不消耗攻击，待发时可再次发动刷新。</span></div>' +
+          '<div class="rule-box"><strong>异特龙 · 上颚撞刺 / 春风赐生</strong><span>上颚撞刺：下一次成功造成伤害的攻击附加 1 层流血；若目标原本已有流血，本次伤害 +1 并叠到 2 层。发动技能不消耗攻击，待发时可再次发动刷新。春风赐生按生命阈值回血；连续 5 回合未完成进食时失效，完成一次进食后恢复。</span></div>' +
           '<div class="rule-box"><strong>开局布阵</strong><span>开局时双方可在本方半场任意空格放置恐龙并调整朝向，不消耗行动力。双方完成布阵后，蓝方先手进入第 1 回合。</span></div>' +
           '<div class="rule-box"><strong>队伍容量与占格</strong><span>小型恐龙占 1 格、消耗 1 容量；中型占 2 格 / 2 容量；三角龙与霸王龙为大型，占 4 格 / 4 容量。可重复编入同种恐龙，但每队总容量不能超过 ' + E.TEAM_CAPACITY + '。</span></div>' +
           '<div class="rule-box"><strong>行动流程</strong><span>每只恐龙每回合可移动，然后攻击或发动技能；也可以不移动。攻击或结束行动后该单位本回合结束。</span></div>' +
