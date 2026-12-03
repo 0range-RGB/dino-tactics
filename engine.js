@@ -331,6 +331,8 @@
     this.deployTeams();
     this.plants = [];
     this.nextPlantId = 1;
+    this.meats = [];
+    this.nextMeatId = 1;
     this.spawnPlants();
 
     if (config.deployOnly) {
@@ -1501,6 +1503,11 @@
     if (!target.alive) return;
     target.alive = false;
     target.hp = 0;
+    var selfMeat = this;
+    this.getFootprint(target).forEach(function (cell) {
+      var meat = selfMeat.addMeat(cell.x, cell.y);
+      if (meat) events.push({ type: 'meat_drop', unitId: target.id, meatId: meat.id, x: cell.x, y: cell.y });
+    });
     target.status.guard = false;
     target.status.devour = null;
     if (target.status.carrying) this.dropCarriedPlant(target, events);
@@ -2097,6 +2104,20 @@
     return null;
   };
 
+  Game.prototype.getMeatAt = function (x, y) {
+    for (var i = 0; i < this.meats.length; i++) {
+      if (this.meats[i].x === x && this.meats[i].y === y) return this.meats[i];
+    }
+    return null;
+  };
+
+  Game.prototype.addMeat = function (x, y) {
+    if (this.getMeatAt(x, y)) return null;
+    var meat = { id: 'meat-' + (this.nextMeatId++), x: x, y: y };
+    this.meats.push(meat);
+    return meat;
+  };
+
   Game.prototype.getCarriedPlant = function (unit) {
     if (!unit || !unit.status.carrying) return null;
     for (var i = 0; i < this.plants.length; i++) {
@@ -2212,11 +2233,59 @@
     var unit = this.getUnit(unitId);
     var plant = check.plant;
     this.consumeAction(unit);
-    unit.status.eating = { plantId: plant.id, x: plant.x, y: plant.y, completeRound: this.round + 1 };
+    unit.status.eating = { food: 'plant', plantId: plant.id, x: plant.x, y: plant.y, completeRound: this.round + 1 };
     this.pushLog(events, unit.name + ' 开始进食，本回合无法行动；若受到攻击会被打断。', 'status');
     events.push({ type: 'eat_started', unitId: unit.id, x: plant.x, y: plant.y, completeRound: unit.status.eating.completeRound });
     events.push({ type: 'status', unitId: unit.id, status: 'eating' });
     return { ok: true, events: events, plant: plant, started: true };
+  };
+
+  Game.prototype.getFacingMeats = function (unit) {
+    if (!unit || !unit.alive) return [];
+    var cells = this.getFacingCells(unit);
+    var keys = {};
+    cells.forEach(function (cell) { keys[cell.x + ',' + cell.y] = true; });
+    return (this.meats || []).filter(function (meat) { return keys[meat.x + ',' + meat.y]; });
+  };
+
+  Game.prototype.canEatMeat = function (unitId, x, y) {
+    var unit = this.getUnit(unitId);
+    if (!unit) return { allowed: false, reason: '找不到该单位。' };
+    if (this.phase !== 'battle') return { allowed: false, reason: '当前不能进食。' };
+    if (!unit.alive) return { allowed: false, reason: '本单位已被击败。' };
+    if (SPECIES[unit.type].diet !== 'carnivore') return { allowed: false, reason: '植食恐龙不能食用肉块。' };
+    if (unit.status.eating) return { allowed: false, reason: '正在进食中。' };
+    if (unit.team !== this.activeTeam) return { allowed: false, reason: '当前不是本方行动回合。' };
+    if (unit.status.devour && unit.status.devour.active) return { allowed: false, reason: '正在吞食，无法进食。' };
+    if (unit.turn.done || unit.turn.actionUsed) return { allowed: false, reason: '本单位本回合已结束行动。' };
+    var meat = this.getMeatAt(x, y);
+    if (!meat) return { allowed: false, reason: '这里没有肉块。' };
+    var facing = this.getFacingCells(unit);
+    if (!facing.some(function (cell) { return cell.x === x && cell.y === y; })) {
+      return { allowed: false, reason: '肉块不在朝向一格内。' };
+    }
+    return { allowed: true, meat: meat };
+  };
+
+  Game.prototype.eatMeat = function (unitId, x, y) {
+    var events = [];
+    var check = this.canEatMeat(unitId, x, y);
+    if (!check.allowed) return { ok: false, error: check.reason, events: events };
+    var unit = this.getUnit(unitId);
+    var meat = check.meat;
+    this.consumeAction(unit);
+    unit.status.eating = { food: 'meat', meatId: meat.id, x: meat.x, y: meat.y, completeRound: this.round + 1 };
+    this.pushLog(events, unit.name + ' 开始进食肉块，本回合无法行动；若受到攻击会被打断。', 'status');
+    events.push({ type: 'meat_eat_started', unitId: unit.id, x: meat.x, y: meat.y, completeRound: unit.status.eating.completeRound });
+    events.push({ type: 'status', unitId: unit.id, status: 'eating' });
+    return { ok: true, events: events, meat: meat, started: true };
+  };
+
+  Game.prototype.grantEatBuff = function (unit, events) {
+    var nextStacks = Math.min(2, (unit.status.eatBuff || 0) + 1);
+    unit.status.eatBuff = nextStacks;
+    unit.status.eatBuffUntil = this.round + (nextStacks >= 2 ? 4 : 3);
+    return nextStacks;
   };
 
   Game.prototype.completeEating = function (unit, events) {
@@ -2224,15 +2293,27 @@
     var eating = unit.status.eating;
     if (this.round < eating.completeRound) return false;
     unit.status.eating = null;
+    if (eating.food === 'meat') {
+      var meat = this.getMeatAt(eating.x, eating.y);
+      if (!meat || meat.id !== eating.meatId) {
+        this.pushLog(events, unit.name + ' 的进食被打断，没有获得「进食完毕」。', 'status');
+        events.push({ type: 'eat_interrupted', unitId: unit.id, x: eating.x, y: eating.y, reason: 'meat_missing' });
+        return false;
+      }
+      var meatStacks = this.grantEatBuff(unit, events);
+      this.meats = this.meats.filter(function (m) { return m !== meat; });
+      this.pushLog(events, unit.name + ' 进食肉块完毕，获得「进食完毕」' + meatStacks + ' 层。', 'heal');
+      events.push({ type: 'meat_eaten', unitId: unit.id, x: meat.x, y: meat.y, stacks: meatStacks });
+      events.push({ type: 'status', unitId: unit.id, status: 'eat-buff', stacks: meatStacks });
+      return true;
+    }
     var plant = this.getPlantAt(eating.x, eating.y);
     if (!plant) {
       this.pushLog(events, unit.name + ' 的进食被打断，没有获得「进食完毕」。', 'status');
       events.push({ type: 'eat_interrupted', unitId: unit.id, x: eating.x, y: eating.y, reason: 'plant_missing' });
       return false;
     }
-    var nextStacks = Math.min(2, (unit.status.eatBuff || 0) + 1);
-    unit.status.eatBuff = nextStacks;
-    unit.status.eatBuffUntil = this.round + (nextStacks >= 2 ? 4 : 3);
+    var nextStacks = this.grantEatBuff(unit, events);
     plant.charges -= 1;
     if (unit.status.carrying === plant.id) {
       unit.status.carrying = null;
@@ -2261,9 +2342,11 @@
       units: JSON.parse(JSON.stringify(this.units)),
       corpses: JSON.parse(JSON.stringify(this.corpses)),
       plants: JSON.parse(JSON.stringify(this.plants || [])),
+      meats: JSON.parse(JSON.stringify(this.meats || [])),
       nextUnitId: this.nextUnitId,
       nextCorpseId: this.nextCorpseId,
-      nextPlantId: this.nextPlantId || 1
+      nextPlantId: this.nextPlantId || 1,
+      nextMeatId: this.nextMeatId || 1
     };
   };
 
@@ -2280,10 +2363,12 @@
     g.units = JSON.parse(JSON.stringify(snapshot.units));
     g.corpses = JSON.parse(JSON.stringify(snapshot.corpses || []));
     g.plants = JSON.parse(JSON.stringify(snapshot.plants || []));
+    g.meats = JSON.parse(JSON.stringify(snapshot.meats || []));
     g.hiddenCells = JSON.parse(JSON.stringify(snapshot.hiddenCells || []));
     g.nextUnitId = snapshot.nextUnitId || (g.units.length + 1);
     g.nextCorpseId = snapshot.nextCorpseId || (g.corpses.length + 1);
     g.nextPlantId = snapshot.nextPlantId || (g.plants.length + 1);
+    g.nextMeatId = snapshot.nextMeatId || (g.meats.length + 1);
     g.startupEvents = [];
     return g;
   };
