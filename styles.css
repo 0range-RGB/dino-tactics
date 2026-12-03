@@ -579,6 +579,7 @@ button:focus-visible, [role="button"]:focus-visible {
 .status-chip.revealed { color: #ffc09a; background: rgba(224,138,91,.18); }
 .status-chip.allo-jaw { color: #ffb09a; background: rgba(212,107,79,.16); }
 .status-chip.hunger, .status-chip.hunger-warning { color: #ffb4b4; background: rgba(180,58,58,.2); }
+.status-chip.regen-disabled, .status-chip.regen-warning { color: #b9e0a0; background: rgba(92,160,78,.16); }
 .status-chip.carrying { color: #c9ee9a; background: rgba(159,216,107,.16); }
 .status-chip.scut-move { color: #d7ffb0; background: rgba(159,216,107,.1); }
 .empty-roster { color: var(--muted-2); font-size: 10px; padding: 10px; text-align: center; }
@@ -900,6 +901,7 @@ button:focus-visible, [role="button"]:focus-visible {
 .token-status.revealed { background: #e08a5b; color: #1b0c04; }
 .token-status.allo-jaw { background: #d46b4f; color: #1d0803; }
 .token-status.hunger, .token-status.hunger-warning { background: #b43a3a; color: #ffe4e4; }
+.token-status.regen-disabled, .token-status.regen-warning { background: #5ca04e; color: #eaffdf; }
 .token-status.carrying { background: #9fd86b; color: #0d1a05; }
 .token-status.scut-move { background: #6f9e49; color: #0d1a05; }
 .token-status.hook { background: #9dbb3e; color: #101808; }
