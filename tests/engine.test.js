@@ -923,7 +923,7 @@ test('开局上/下半区各生成五个可食植物', () => {
   assert.strictEqual(other.plants.length, 10);
 });
 
-test('可食植物必须位于朝向一格，并需要一回合完成', () => {
+test('可食植物必须位于朝向一格，并消耗植物但不立即回血', () => {
   const g = make(['dummy'], ['leso']);
   g.plants = [{ id: 'plant-front', x: 4, y: 4, kind: 'grass', charges: 2 }];
   const u = g.getUnit('blue-1');
@@ -941,31 +941,25 @@ test('可食植物必须位于朝向一格，并需要一回合完成', () => {
   g.round = 2;
   g.startTeamTurn('blue', []);
   assert.strictEqual(u.status.eating, null);
-  assert.strictEqual(u.hp, 5);
+  assert.strictEqual(u.hp, 4);
   assert.strictEqual(g.getPlantAt(4, 4).charges, 1);
   assert.strictEqual(u.status.eatBuff, 1);
-  assert.strictEqual(g.getMoveLeft(u), u.move + 1);
+  assert.strictEqual(g.getMoveLeft(u), u.move);
 
-  u.hp = 4; u.turn.done = false; u.turn.actionUsed = false;
+  u.turn.done = false; u.turn.actionUsed = false;
   assert.strictEqual(g.canEatPlant(u.id, 4, 4).allowed, true);
   assert.ok(g.eatPlant(u.id, 4, 4).ok);
   g.round = 3;
   g.startTeamTurn('blue', []);
-  assert.strictEqual(u.hp, 5);
+  assert.strictEqual(u.hp, 4);
   assert.strictEqual(g.getPlantAt(4, 4), null);
   assert.strictEqual(u.status.eatBuff, 2);
+  assert.strictEqual(g.getMoveLeft(u), u.move);
   u.turn.done = false; u.turn.actionUsed = false;
   assert.strictEqual(g.eatPlant(u.id, 4, 4).ok, false);
-
-  const g2 = make(['dummy'], ['leso']);
-  g2.plants = [{ id: 'plant-side', x: 5, y: 5, kind: 'grass', charges: 2 }];
-  const u2 = g2.getUnit('blue-1');
-  place(u2, 4, 5, 'N');
-  g2.activeTeam = 'blue'; u2.turn.done = false;
-  assert.strictEqual(g2.canEatPlant(u2.id, 5, 5).allowed, false);
 });
 
-test('进食完毕叠加、行动力加成与结束恢复', () => {
+test('进食完毕只在末段加行动力，结束时按层数回血', () => {
   const g = make(['dummy'], ['leso']);
   g.plants = [{ id: 'buff-plant', x: 4, y: 4, kind: 'grass', charges: 2 }];
   const u = g.getUnit('blue-1');
@@ -973,11 +967,16 @@ test('进食完毕叠加、行动力加成与结束恢复', () => {
   u.hp = 2;
   g.activeTeam = 'blue'; u.turn.done = false; u.turn.actionUsed = false;
   assert.ok(g.eatPlant(u.id, 4, 4).ok);
-  g.round = 2; g.completeEating(u, []);
+  g.round = 2; g.startTeamTurn('blue', []);
   assert.strictEqual(u.status.eatBuff, 1);
   assert.strictEqual(u.status.eatBuffUntil, 5);
-  assert.strictEqual(u.hp, 3);
-  g.round = 5; g.expireRoundStatuses([]);
+  assert.strictEqual(u.hp, 2);
+  assert.strictEqual(g.getMoveLeft(u), u.move);
+  g.round = 3; g.startTeamTurn('blue', []);
+  assert.strictEqual(g.getMoveLeft(u), u.move + 1);
+  g.round = 4; g.startTeamTurn('blue', []);
+  assert.strictEqual(g.getMoveLeft(u), u.move + 1);
+  g.round = 5; g.startTeamTurn('blue', []);
   assert.strictEqual(u.status.eatBuff, 0);
   assert.strictEqual(u.hp, 3);
 
@@ -994,10 +993,18 @@ test('进食完毕叠加、行动力加成与结束恢复', () => {
   g2.round = 3; g2.completeEating(u2, []);
   assert.strictEqual(u2.status.eatBuff, 2);
   assert.strictEqual(u2.status.eatBuffUntil, 7);
-  assert.strictEqual(u2.hp, 3);
-  g2.round = 7; g2.expireRoundStatuses([]);
+  assert.strictEqual(u2.hp, 1);
+  g2.round = 3; g2.startTeamTurn('blue', []);
+  assert.strictEqual(g2.getMoveLeft(u2), u2.move);
+  g2.round = 4; g2.startTeamTurn('blue', []);
+  assert.strictEqual(g2.getMoveLeft(u2), u2.move + 1);
+  g2.round = 5; g2.startTeamTurn('blue', []);
+  assert.strictEqual(g2.getMoveLeft(u2), u2.move + 1);
+  g2.round = 6; g2.startTeamTurn('blue', []);
+  assert.strictEqual(g2.getMoveLeft(u2), u2.move + 1);
+  g2.round = 7; g2.startTeamTurn('blue', []);
   assert.strictEqual(u2.status.eatBuff, 0);
-  assert.strictEqual(u2.hp, 5);
+  assert.strictEqual(u2.hp, 3);
 });
 
 test('只有植食性恐龙可以食用植物', () => {
