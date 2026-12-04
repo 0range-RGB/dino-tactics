@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 80 项');
+console.log('\n测试套件：10×10 棋盘 · 81 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -658,7 +658,7 @@ test('大型目标反震、后退与退路阻挡', () => {
   assert.strictEqual(v.armor, 0);
   assert.strictEqual(v.hp, vHp - 2);
   assert.strictEqual(t.armor, 2);
-  assert.strictEqual(t.hp, 11);
+  assert.strictEqual(t.hp, 11.5);
   assert.strictEqual(g.getHookStacks(t).length, 0);
   assert.ok(res.events.some(e => e.type === 'hook_created' && e.failed && e.large));
 });
@@ -1365,7 +1365,7 @@ test('夜晚基础行动力减益，技能加行动力不受影响', () => {
   const leso = g.getUnit('blue-1');
   const velo = g.getUnit('blue-2');
   assert.strictEqual(leso.turn.moveLeft, 1);
-  assert.strictEqual(velo.turn.moveLeft, 3);
+  assert.strictEqual(velo.turn.moveLeft, 4);
 
   const g2 = make(['trex'], ['dummy']);
   g2.round = 6;
@@ -1442,7 +1442,7 @@ test('夜晚会降低攻击方行动力并提高闪避率', () => {
   const v = g.getUnit('red-2');
   place(src, 5, 3, 'N');
   place(v, 5, 5, 'N');
-  g.rng = () => 0.2;
+  g.rng = () => 0.3;
   let res = g._damage(v, 1, { source: src, kind: 'attack', isAttack: true }, []);
   assert.strictEqual(res.dodged, undefined);
   v.hp = 3; v.armor = 1; v.status.dodgeUsed = 0;
@@ -1541,6 +1541,19 @@ test('春风赐生连续5回合未进食失效，完成进食后恢复', () => {
   u.hp = 7;
   g.applyAllosaurusRegen(u, []);
   assert.strictEqual(u.hp, 8);
+});
+
+test('伶盗龙对大型恐龙只造成50%伤害', () => {
+  const g = make(['velo'], ['trike']);
+  const v = g.getUnit('blue-1');
+  const t = g.getUnit('red-2');
+  place(v, 5, 5, 'E');
+  place(t, 6, 5, 'E');
+  t.armor = 0;
+  g.activeTeam = 'blue'; v.turn.done = false; v.turn.actionUsed = false;
+  assert.strictEqual(g.getAttack(v), 2);
+  assert.ok(g.attack(v.id, t.id).ok);
+  assert.strictEqual(t.hp, 11);
 });
 
 console.log('\n通过 ' + passed + ' 项测试' + (process.exitCode ? '，存在失败' : '。'));
