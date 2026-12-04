@@ -219,14 +219,14 @@
       hp: 3,
       armor: 1,
       attack: 2,
-      move: 3,
+      move: 4,
       skillCd: 1,
       accent: '#c6e36b',
       emblem: '钩',
       skillName: '镰锯扑钩',
       skillDesc: '对朝向一格内的敌人造成 1 点伤害并施加一层「受钩挂」，同时对自身施加「钩挂」。若目标受钩挂层数已满则无法发动。钩挂期间攻击 +1、无法移动、技能不充能；目标失去受钩挂时钩挂结束。',
       passiveName: '翠羽猎手',
-      passiveDesc: '夜晚行动力不降低；攻击只对护甲造成 50% 伤害；未受钩挂时，来自前方、斜前方或侧方的攻击有（自身行动力 - 攻击方行动力）×12.5% 概率闪避，每局最多 2 次。',
+      passiveDesc: '夜晚行动力不降低；攻击只对护甲造成 50% 伤害；对大型恐龙只造成 50% 伤害；未受钩挂时，来自前方、斜前方或侧方的攻击有（自身行动力 - 攻击方行动力）×12.5% 概率闪避，每局最多 2 次。',
       skillType: 'active'
     }
   };
@@ -1407,6 +1407,11 @@
         events.push({ type: 'dodge', unitId: target.id, sourceId: opts.source.id, x: target.x, y: target.y, chance: dodgeChance });
         return { blocked: true, dodged: true, applied: 0, armorDamage: 0, hpDamage: 0 };
       }
+    }
+
+    if (opts.source && opts.source.type === 'velo' && target.size >= 4) {
+      amount = roundHalf(amount * 0.5);
+      notes.push('翠羽猎手 · 对大型伤害 50%');
     }
 
     if (target.status.eating) {
