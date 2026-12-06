@@ -110,7 +110,7 @@
       latin: 'Lesothosaurus',
       size: 2,
       role: '侧翼游猎者',
-      tags: ['侧刺反击', '荆棘背刺', '流血'],
+      tags: ['冲锋横斩', '荆棘背刺', '流血'],
       hp: 6,
       armor: 3,
       attack: 3,
@@ -118,8 +118,8 @@
       skillCd: 2,
       accent: '#67b7ff',
       emblem: '刺',
-      skillName: '侧刺反击',
-      skillDesc: '对自身两侧方向的敌方单位各攻击一次（每侧至多 1 只），造成 3 点伤害；若目标已带有流血，额外造成 2 点伤害。另有 50% 概率造成流血。',
+      skillName: '冲锋横斩',
+      skillDesc: '向所朝方向冲锋至多 3 格，对路径两侧各一格内的所有单位（不分敌我）造成 3 点伤害，50% 概率附加 1 层流血；对已有流血的目标额外造成 1 点伤害。发动后下一回合无法移动，并获得一次 25% 闪避。单次命中至少 5 个单位时护甲上限 -1（至多 2 次）；第 2 次额外攻击力 -1，此后技能不再造成伤害，闪避提升至 50%。',
       passiveName: '荆棘背刺',
       passiveDesc: '被攻击时，根据该次攻击的实际伤害，有 25%–85% 概率对攻击者造成流血：伤害越高概率越高。',
       skillType: 'active'
@@ -394,6 +394,9 @@
           regenCounter: 0,
           regenTier: 0,
           regenActive: true,
+          lesoNoMoveUntil: 0,
+          lesoDodgeChance: 0,
+          lesoArmorCuts: 0,
           hook: null,
           hookReceived: [],
           hookEscapeRound: 0
@@ -740,8 +743,9 @@
       var eatMoveBonus = (unit.status.eatBuff > 0 && eatRemaining > 0 && eatRemaining <= eatWindow) ? 1 : 0;
       var scutBonus = unit.type === 'scut' ? self.getScutMoveBonus(unit) : 0;
       var nightPenalty = self.isNight() && unit.type !== 'velo' && unit.move >= 2 ? 1 : 0;
+      var chargeNoMove = unit.type === 'leso' && self.round <= (unit.status.lesoNoMoveUntil || 0);
       unit.turn = {
-        moveLeft: unit.move - nightPenalty + eatMoveBonus + scutBonus,
+        moveLeft: chargeNoMove ? 0 : unit.move - nightPenalty + eatMoveBonus + scutBonus,
         extraMove: 0,
         moved: false,
         actionUsed: false,
@@ -1092,8 +1096,7 @@
     }
 
     if (unit.type === 'leso') {
-      result.targets = this.getSideTargets(unit);
-      if (result.targets.length === 0) { result.reason = '两侧没有可攻击的敌人'; return result; }
+      // 冲锋横斩不要求两侧已有目标，按朝向路径结算。
     } else if (unit.type === 'anky') {
       result.targets = this.getAttackTargets(unit);
       if (result.targets.length === 0) { result.reason = '攻击范围内没有敌人'; return result; }
@@ -1112,6 +1115,63 @@
 
     result.ready = true;
     return result;
+  };
+
+  Game.prototype.getChargeSteps = function (unit) {
+    var steps = [];
+    if (!unit || !unit.alive) return steps;
+    var dir = DIRECTIONS[unit.facing];
+    for (var i = 1; i <= 3; i++) {
+      var nx = unit.x + dir.x * i;
+      var ny = unit.y + dir.y * i;
+      if (!this.canPlaceUnit(unit, nx, ny, unit.facing, true)) break;
+      steps.push({ x: nx, y: ny });
+    }
+    return steps;
+  };
+
+  Game.prototype.getChargePreview = function (unit) {
+    if (!unit || !unit.alive) return { unit, from: null, to: null, steps: [], path: [], sideCells: [], targets: [], enemyCount: 0, allyCount: 0 };
+    var self = this;
+    var steps = this.getChargeSteps(unit);
+    var path = steps.map(function (s) { return { x: s.x, y: s.y }; });
+    var pathKeys = {};
+    var sideKeys = {};
+    var sideDirs = this.getSideCells(unit);
+    var allAnchors = [{ x: unit.x, y: unit.y }].concat(steps);
+    allAnchors.forEach(function (anchor) {
+      self.getFootprint(unit, anchor.x, anchor.y, unit.facing).forEach(function (cell) {
+        pathKeys[cell.x + ',' + cell.y] = true;
+        sideDirs.forEach(function (side) {
+          var sx = cell.x + side.x;
+          var sy = cell.y + side.y;
+          if (inBoard(sx, sy)) sideKeys[sx + ',' + sy] = true;
+        });
+      });
+    });
+    var seen = {};
+    var targets = [];
+    Object.keys(sideKeys).forEach(function (k) {
+      if (pathKeys[k]) return;
+      var parts = k.split(',');
+      var target = self.unitAt(Number(parts[0]), Number(parts[1]));
+      if (!target || !target.alive || target.id === unit.id || seen[target.id]) return;
+      if (target.team !== unit.team && !self.isUnitVisibleTo(unit.team, target)) return;
+      seen[target.id] = true;
+      targets.push(target);
+    });
+    var enemyCount = targets.filter(function (t) { return t.team !== unit.team; }).length;
+    return {
+      unit: unit,
+      from: { x: unit.x, y: unit.y },
+      to: path.length ? { x: path[path.length - 1].x, y: path[path.length - 1].y } : { x: unit.x, y: unit.y },
+      steps: steps,
+      path: path,
+      sideCells: Object.keys(sideKeys).map(function (k) { var p = k.split(','); return { x: Number(p[0]), y: Number(p[1]) }; }),
+      targets: targets,
+      enemyCount: enemyCount,
+      allyCount: targets.length - enemyCount
+    };
   };
 
   Game.prototype.useSkill = function (unitId, targetId) {
@@ -1158,26 +1218,54 @@
       unit.skillReadyRound = this.round + def.skillCd + 1;
       this.consumeAction(unit);
       this.revealHiddenAttacker(unit, unit.team === 'blue' ? 'red' : 'blue', events);
-      // getSideTargets 每侧至多一个，直接顺序处理。
-      var sideTargets = this.getSideTargets(unit);
-      for (var i = 0; i < sideTargets.length; i++) {
-        var target = sideTargets[i];
-        if (!unit.alive || !target.alive || this.phase !== 'battle') break;
-        this.pushLog(events, unit.name + ' 的侧刺扫向 ' + target.name + '！', 'skill');
-        var skillDamage = 3 + (target.status.bleed && target.status.bleed.length ? 2 : 0);
-        if (skillDamage > 3) this.pushLog(events, target.name + ' 已带有流血，侧刺额外造成 2 点伤害。', 'skill');
-        var res = this._damage(target, skillDamage, {
-          source: unit,
-          kind: 'skill',
-          isAttack: true,
-          skillName: def.skillName,
-          allowDevour: false
-        }, events);
-        if (!unit.alive) break;
-        if (!res.blocked && target.alive && this.rng() < 0.5) {
-          this.addBleed(target, unit, events);
+      var chargePreview = this.getChargePreview(unit);
+      var noChargeDamage = (unit.status.lesoArmorCuts || 0) >= 2;
+      var chargeFrom = { x: unit.x, y: unit.y };
+      if (chargePreview.path.length) {
+        var chargeTo = chargePreview.path[chargePreview.path.length - 1];
+        unit.x = chargeTo.x;
+        unit.y = chargeTo.y;
+        unit.turn.moved = true;
+        this.pushLog(events, unit.name + ' 向' + DIRECTIONS[unit.facing].label + '冲锋 ' + chargePreview.path.length + ' 格！', 'move', unit.id);
+        events.push({ type: 'move', unitId: unit.id, from: chargeFrom, to: { x: unit.x, y: unit.y }, path: chargePreview.path, charge: true });
+      }
+      events.push({ type: 'charge', unitId: unit.id, from: chargeFrom, to: { x: unit.x, y: unit.y }, path: chargePreview.path, targets: chargePreview.targets.map(function (t) { return t.id; }) });
+      if (!noChargeDamage) {
+        var chargeTargets = chargePreview.targets.slice();
+        for (var ci = 0; ci < chargeTargets.length; ci++) {
+          var chargeTarget = chargeTargets[ci];
+          if (!chargeTarget.alive || this.phase !== 'battle') continue;
+          var chargeDamage = 3 + (chargeTarget.status.bleed && chargeTarget.status.bleed.length ? 1 : 0);
+          this.pushLog(events, unit.name + ' 的冲锋横斩扫到 ' + chargeTarget.name + '！', 'skill');
+          if (chargeDamage > 3) this.pushLog(events, chargeTarget.name + ' 已带有流血，冲锋额外造成 1 点伤害。', 'skill');
+          var chargeRes = this._damage(chargeTarget, chargeDamage, {
+            source: unit,
+            kind: 'skill',
+            isAttack: true,
+            skillName: def.skillName,
+            allowDevour: false
+          }, events);
+          if (!chargeRes.blocked && chargeTarget.alive && this.rng() < 0.5) {
+            this.addBleed(chargeTarget, unit, events);
+          }
+        }
+        if (chargePreview.targets.length >= 5 && (unit.status.lesoArmorCuts || 0) < 2) {
+          unit.status.lesoArmorCuts = (unit.status.lesoArmorCuts || 0) + 1;
+          unit.armorMax = Math.max(0, unit.armorMax - 1);
+          if (unit.armor > unit.armorMax) unit.armor = unit.armorMax;
+          this.pushLog(events, unit.name + ' 的冲锋横斩命中 5 个单位，护甲上限 -1（' + unit.status.lesoArmorCuts + '/2）。', 'status');
+          events.push({ type: 'status', unitId: unit.id, status: 'leso-armor-cut', cuts: unit.status.lesoArmorCuts });
+          if (unit.status.lesoArmorCuts >= 2) {
+            unit.status.atkPenalty += 1;
+            this.pushLog(events, unit.name + ' 的护甲上限已扣除两次，攻击力 -1，冲锋横斩不再造成伤害。', 'status');
+            events.push({ type: 'status', unitId: unit.id, status: 'leso-exhausted' });
+          }
         }
       }
+      unit.status.lesoNoMoveUntil = this.round + 1;
+      unit.status.lesoDodgeChance = (unit.status.lesoArmorCuts || 0) >= 2 ? 0.5 : 0.25;
+      this.pushLog(events, unit.name + ' 冲锋后摇：下一回合无法移动；获得一次 ' + Math.round(unit.status.lesoDodgeChance * 100) + '% 闪避。', 'status');
+      events.push({ type: 'status', unitId: unit.id, status: 'leso-charge-recovery', chance: unit.status.lesoDodgeChance });
     } else if (unit.type === 'velo') {
       unit.turn.skillUsed = true;
       var hookResult = this.useHook(unit, events);
@@ -1395,6 +1483,16 @@
       this.pushLog(events, target.name + ' 的物莫能陷完全格挡了这次攻击！', 'guard');
       events.push({ type: 'guard', unitId: target.id, x: target.x, y: target.y, sourceId: opts.source ? opts.source.id : null });
       return { blocked: true, applied: 0, armorDamage: 0, hpDamage: 0 };
+    }
+
+    if (target.type === 'leso' && opts.isAttack && target.status.lesoDodgeChance > 0) {
+      var lesoDodge = target.status.lesoDodgeChance;
+      target.status.lesoDodgeChance = 0;
+      if (this.rng() < lesoDodge) {
+        this.pushLog(events, target.name + ' 借冲锋余势闪避了这次攻击！', 'dodge');
+        events.push({ type: 'dodge', unitId: target.id, sourceId: opts.source ? opts.source.id : null, x: target.x, y: target.y, chance: lesoDodge, reason: '冲锋横斩' });
+        return { blocked: true, dodged: true, applied: 0, armorDamage: 0, hpDamage: 0 };
+      }
     }
 
     if (target.type === 'velo' && opts.isAttack && opts.source && opts.source.alive && target.status.dodgeUsed < 2 &&
@@ -2072,6 +2170,11 @@
     if (this.isFormActive(unit)) list.push({ key: 'form', label: '反击形态', short: '刃' });
     if (unit.status.ankyLock) list.push({ key: 'lock', label: '被尾槌压制', short: '晕' });
     if (unit.status.eating) list.push({ key: 'eating', label: '进食中 · 第 ' + unit.status.eating.completeRound + ' 回合完成', short: '食' });
+    if (unit.type === 'leso') {
+      if (unit.status.lesoNoMoveUntil >= this.round) list.push({ key: 'leso-recovery', label: '冲锋后摇 · 本回合无法移动', short: '冲' });
+      if (unit.status.lesoDodgeChance > 0) list.push({ key: 'leso-dodge', label: '冲锋闪避 · 下一次攻击 ' + Math.round(unit.status.lesoDodgeChance * 100) + '%', short: '闪' });
+      if (unit.status.lesoArmorCuts > 0) list.push({ key: 'leso-armor-cut', label: '冲锋横斩 · 护甲上限 -' + unit.status.lesoArmorCuts + (unit.status.lesoArmorCuts >= 2 ? ' · 攻击力 -1 · 不再造成伤害' : ''), short: '损' });
+    }
     var noFoodRounds = this.round - (unit.lastAteRound || 0);
     if (noFoodRounds >= 10) list.push({ key: 'hunger', label: '饥饿 · 每回合结束失去 1 点生命', short: '饥' });
     else if (noFoodRounds >= 8) list.push({ key: 'hunger-warning', label: '距饥饿 ' + (10 - noFoodRounds) + ' 回合', short: '饿' });
