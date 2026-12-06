@@ -107,7 +107,7 @@
       type: 'leso',
       diet: 'herbivore',
       name: '勒苏维斯龙',
-      latin: 'Lesothosaurus',
+      latin: 'Lexovisaurus',
       size: 2,
       role: '侧翼游猎者',
       tags: ['冲锋横斩', '荆棘背刺', '流血'],
