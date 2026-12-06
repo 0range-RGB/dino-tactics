@@ -1126,7 +1126,7 @@
         var label = first.short;
         if (first.key === 'bleed') label = '血' + unit.status.bleed.length;
         if (first.key === 'devour' || first.key === 'devour-pause') label = '食';
-        var badgeClass = first.key === 'bleed' ? 'bleed' : first.key === 'guard' ? 'guard' : first.key === 'devour' || first.key === 'devour-pause' ? 'devour' : first.key === 'assault' ? 'assault' : first.key === 'hook' ? 'hook' : first.key === 'hook-received' ? 'hook-received' : first.key === 'hook-cooldown' ? 'hook-cooldown' : first.key === 'eat-buff' ? 'eat-buff' : first.key === 'eating' ? 'eating' : first.key === 'hidden-zone' ? 'hidden-zone' : first.key === 'revealed' ? 'revealed' : first.key === 'allo-jaw' ? 'allo-jaw' : first.key === 'carrying' ? 'carrying' : first.key === 'scut-move' ? 'scut-move' : first.key === 'hunger' ? 'hunger' : first.key === 'hunger-warning' ? 'hunger-warning' : first.key === 'regen-disabled' ? 'regen-disabled' : first.key === 'regen-warning' ? 'regen-warning' : '';
+        var badgeClass = first.key === 'bleed' ? 'bleed' : first.key === 'guard' ? 'guard' : first.key === 'devour' || first.key === 'devour-pause' ? 'devour' : first.key === 'assault' ? 'assault' : first.key === 'hook' ? 'hook' : first.key === 'hook-received' ? 'hook-received' : first.key === 'hook-cooldown' ? 'hook-cooldown' : first.key === 'eat-buff' ? 'eat-buff' : first.key === 'eating' ? 'eating' : first.key === 'hidden-zone' ? 'hidden-zone' : first.key === 'revealed' ? 'revealed' : first.key === 'allo-jaw' ? 'allo-jaw' : first.key === 'carrying' ? 'carrying' : first.key === 'scut-move' ? 'scut-move' : first.key === 'hunger' ? 'hunger' : first.key === 'hunger-warning' ? 'hunger-warning' : first.key === 'regen-disabled' ? 'regen-disabled' : first.key === 'regen-warning' ? 'regen-warning' : first.key === 'leso-recovery' ? 'leso-recovery' : first.key === 'leso-dodge' ? 'leso-dodge' : first.key === 'leso-armor-cut' ? 'leso-armor-cut' : '';
         badge = '<span class="token-status ' + badgeClass + '">' + label + '</span>';
       }
       var icon = dinoSvg(unit.type);
@@ -1295,7 +1295,7 @@
     var escapeCheck = hookStacks.length ? g.canEscapeHook(selected.id) : { allowed: false };
     var releaseCheck = sourceHook ? g.canReleaseHook(selected.id) : { allowed: false };
     var skillLabel = state.skillMode === 'anky' ? '选择尾槌目标…' : '发动「' + skill.name + '」';
-    var skillSmall = skill.ready ? (selected.type === 'anky' ? '点击后选择相邻敌人' : selected.type === 'velo' ? '对朝向一格内的敌人使用' : '本回合可用') : skill.reason;
+    var skillSmall = skill.ready ? (selected.type === 'anky' ? '点击后选择相邻敌人' : selected.type === 'velo' ? '对朝向一格内的敌人使用' : selected.type === 'leso' ? '向朝向冲锋3格，横扫路径两侧' : '本回合可用') : skill.reason;
     var facingButtons = FACING_ORDER.map(function (dir) {
       return '<button type="button" data-facing="' + dir + '" class="' + (selected.facing === dir ? 'active' : '') + '"' + (done || controlsLocked ? ' disabled' : '') + ' title="朝向' + DIRECTIONS[dir].label + '">' + DIRECTIONS[dir].symbol + '</button>';
     }).join('');
@@ -1305,6 +1305,7 @@
     else if (hookStacks.length) note = '受钩挂 ' + hookStacks.length + ' 层：行动力降低，不能攻击施加者；可尝试摆脱。';
     else if (done) note = '该单位本回合已结束行动。选择其他单位，或结束回合。';
     else if (selected.type === 'trex' && selected.turn.extraMove > 0) note = '突袭生效：行动力已增加，移动后仍可攻击。';
+    else if (selected.type === 'leso' && selected.status.lesoNoMoveUntil >= g.round) note = '冲锋后摇：本回合无法移动，但仍可攻击或发动技能。';
     else if (moveLeft > 0 && targets.length) note = '可移动 <b>' + moveLeft + '</b> 格；相邻敌人可直接攻击。';
     else if (moveLeft > 0) note = '可移动 <b>' + moveLeft + '</b> 格，移动后仍可攻击或发动技能。';
     else if (targets.length) note = '行动力已耗尽，仍可攻击或发动技能。';
@@ -1331,7 +1332,7 @@
         }).join('') +
         (targets.length ? '<div class="action-btn attack" style="cursor:default"><span class="action-icon">⚔</span><span class="action-copy"><b>攻击 · ' + targets.length + ' 个目标</b><small>点击棋盘上红色高亮的敌人</small></span><span class="action-key">相邻</span></div>' : '') +
       '</div>' +
-      '<div class="facing-control"><span class="facing-label">朝向</span><span class="facing-pad">' + facingButtons + '</span><span class="facing-current">' + DIRECTIONS[selected.facing].label + ' · 侧刺判定</span></div>' +
+      '<div class="facing-control"><span class="facing-label">朝向</span><span class="facing-pad">' + facingButtons + '</span><span class="facing-current">' + DIRECTIONS[selected.facing].label + ' · 冲锋方向</span></div>' +
       '<div class="action-footer"><button type="button" class="btn btn-ghost" data-action="end-unit" ' + (done || controlsLocked ? 'disabled' : '') + '>结束该单位</button><button type="button" class="btn btn-primary" data-action="end-turn" ' + (controlsLocked ? 'disabled' : '') + '>结束回合</button></div>' +
       '<div class="cooldown-note">' + (skill.ready ? '技能已就绪' : skill.reason) + ' · 每回合结束恢复护甲</div>';
     els.actionPanel.innerHTML = html;
@@ -2370,6 +2371,14 @@
         toast('异特龙「春风赐生」失效：完成一次进食后恢复');
       } else if (ev.type === 'status' && ev.status === 'regen-restored') {
         toast('异特龙「春风赐生」重新生效');
+      } else if (ev.type === 'status' && ev.status === 'leso-armor-cut') {
+        toast('冲锋横斩命中至少 5 个单位，护甲上限 -1');
+      } else if (ev.type === 'status' && ev.status === 'leso-exhausted') {
+        toast('冲锋横斩已扣除两次护甲上限：攻击力 -1，技能不再造成伤害');
+      } else if (ev.type === 'status' && ev.status === 'leso-charge-recovery') {
+        toast('冲锋后摇：下回合无法移动，获得一次 ' + Math.round((ev.chance || 0) * 100) + '% 闪避');
+      } else if (ev.type === 'charge') {
+        if (ev.targets && ev.targets.length) toast('冲锋横斩横扫 ' + ev.targets.length + ' 个单位');
       } else if (ev.type === 'starvation') {
         toast('饥饿：10 回合未进食，损失 1 点生命');
       } else if (ev.type === 'dodge') {
@@ -2931,19 +2940,8 @@
     }
 
     if (unit.type === 'leso' && g.getSkillStatus(unit).ready) {
-      var sides = g.getSideTargets(unit);
-      if (!sides.length) {
-        var adjacent = g.getAttackTargets(unit);
-        if (adjacent.length) {
-          var facing = facingToPutOnSide(unit, adjacent[0]);
-          if (facing && facing !== unit.facing) {
-            g.rotateUnit(unit.id, facing);
-            renderAll();
-          }
-          sides = g.getSideTargets(unit);
-        }
-      }
-      if (sides.length) {
+      var chargePreview = g.getChargePreview(unit);
+      if (chargePreview.enemyCount > 0 && chargePreview.allyCount === 0) {
         await perform(function () { return g.useSkill(unit.id); });
         if (!unit.alive || state.game.phase !== 'battle') return;
         if (unit.turn.done) return;
@@ -3003,7 +3001,8 @@
       }
     }
     if (unit.type === 'leso' && g.getSkillStatus(unit).ready) {
-      if (g.getSideTargets(unit).length) {
+      var chargeAfterMove = g.getChargePreview(unit);
+      if (chargeAfterMove.enemyCount > 0 && chargeAfterMove.allyCount === 0) {
         await perform(function () { return g.useSkill(unit.id); });
         if (!unit.alive || state.game.phase !== 'battle' || unit.turn.done) return;
       }
@@ -3225,13 +3224,14 @@
           '<div class="rule-box"><strong>技能冷却</strong><span>每只恐龙拥有一个主动技能，冷却按技能标注。游戏开始即进入冷却，冷却结束后可再次发动。</span></div>' +
           '<div class="rule-box"><strong>胜利条件</strong><span>任意一方的恐龙全部被消灭时，另一方立即获胜。双方同时全灭则平局。</span></div>' +
         '</div>' +
-        '<h4>操作提示</h4><ul><li>开局布阵：点击己方恐龙，再点高亮格预览整只恐龙的落位，确认后放置。</li><li>战斗阶段：点击己方恐龙，再点击虚线框内任意格；整只恐龙会按占格整体平移过去。</li><li>相邻敌人会以红色高亮，点击即可攻击。</li><li>按 <b>E</b> 结束当前回合，按 <b>Esc</b> 取消技能选择。</li><li>朝向可在行动前自由调整，不消耗行动力；恐龙图标和朝向箭头会同步旋转。它影响侧刺反击的方向与三角龙的减伤方向。</li></ul>';
+        '<h4>操作提示</h4><ul><li>开局布阵：点击己方恐龙，再点高亮格预览整只恐龙的落位，确认后放置。</li><li>战斗阶段：点击己方恐龙，再点击虚线框内任意格；整只恐龙会按占格整体平移过去。</li><li>相邻敌人会以红色高亮，点击即可攻击。</li><li>按 <b>E</b> 结束当前回合，按 <b>Esc</b> 取消技能选择。</li><li>朝向可在行动前自由调整，不消耗行动力；恐龙图标和朝向箭头会同步旋转。它影响冲锋横斩的方向与三角龙的减伤方向。</li></ul>';
     } else if (state.rulesTab === 'status') {
       html = '<h3>异常状态与特殊形态</h3><div class="rule-grid">' +
         '<div class="rule-box"><strong>物莫能陷</strong><span>三角龙架盾，完全格挡下一次攻击或攻击性技能，不受到该次伤害；触发后效果消失。技能冷却 3 回合。</span></div>' +
         '<div class="rule-box"><strong>吾盾之坚</strong><span>以三角龙朝向为前方，来自前方与斜前方的伤害减少 15%，结果按 0.5 取整；来自侧面或背后的伤害不减。</span></div>' +
         '<div class="rule-box"><strong>抽刀断水</strong><span>剑龙攻击已带流血的敌人时，额外造成生命伤害：1 层流血 +0.5，2 层流血 +1；该伤害无视护甲。</span></div>' +
-        '<div class="rule-box"><strong>荆棘背刺</strong><span>勒苏维斯龙被攻击时，根据该次攻击的实际伤害，有 25%–85% 概率对攻击者施加流血：伤害越高概率越高。其主动技能对已带流血的敌人额外造成 2 点伤害。</span></div>' +
+        '<div class="rule-box"><strong>冲锋横斩</strong><span>冷却 2 回合。向朝向冲锋至多 3 格，对路径两侧各一格内的所有单位（不分敌我）造成 3 点伤害，50% 概率附加 1 层流血；对已带流血的目标额外造成 1 点伤害。发动后下一回合无法移动，并获得一次 25% 闪避。单次命中至少 5 个单位时护甲上限 -1（至多 2 次）；第 2 次额外攻击力 -1，此后技能不再造成伤害，闪避提升至 50%。</span></div>' +
+        '<div class="rule-box"><strong>荆棘背刺</strong><span>勒苏维斯龙被攻击时，根据该次攻击的实际伤害，有 25%–85% 概率对攻击者施加流血：伤害越高概率越高。</span></div>' +
         '<div class="rule-box"><strong>流血</strong><span>持续 4 回合。每层在倒计时结束后直接损失 1 点生命（无视护甲），并移除该层；最多叠加 2 层。连续 3 回合未受攻击伤害时，也会失去 1 层。</span></div>' +
         '<div class="rule-box"><strong>反击形态</strong><span>剑龙开启后持续 2 回合：攻击力 +1，命中时 25% 流血、12.5% 穿刺。穿刺造成双倍伤害后形态结束，护甲上限 -1、攻击力 -1，本局无法再次穿刺。</span></div>' +
         '<div class="rule-box"><strong>吞食</strong><span>霸王龙击杀敌人后进入吞食，按猎物容量需要 1 / 2 / 3 回合，每回合恢复 1 点生命。期间不能攻击、移动或使用主动技能。受到 ≥3 点伤害会打断吞食，进度保留。生命低于 4 时改为普通击杀恢复。</span></div>' +
