@@ -11,7 +11,7 @@ E.SPECIES.dummy = {
   passiveName: '无', passiveDesc: '', skillType: 'active'
 };
 assert.strictEqual(E.BOARD_SIZE, 10, '测试套件版本不匹配：请确认 engine.js 是 10×10 版本');
-console.log('\n测试套件：10×10 棋盘 · 81 项');
+console.log('\n测试套件：10×10 棋盘 · 82 项');
 
 let passed = 0;
 function test(name, fn) {
@@ -322,23 +322,37 @@ test('甲龙尾槌未命中时不造成伤害', () => {
 });
 
 console.log('\n技能与状态');
-test('侧刺同时攻击两侧并附加流血', () => {
-  const g = make(['leso'], ['dummy', 'anky']);
+test('冲锋横斩沿朝向移动、横扫路径两侧并不分敌我', () => {
+  const g = make(['leso', 'dummy'], ['dummy', 'dummy']);
   const le = g.getUnit('blue-1');
-  const tr = g.getUnit('red-2');
-  const an = g.getUnit('red-3');
-  place(le, 5, 5, 'N');
-  place(tr, 6, 5, 'N');
-  place(an, 4, 5, 'N');
+  const ally = g.getUnit('blue-2');
+  const e1 = g.getUnit('red-3');
+  const e2 = g.getUnit('red-4');
+  place(le, 2, 5, 'E');
+  place(ally, 4, 6, 'E');
+  place(e1, 3, 4, 'E');
+  place(e2, 5, 4, 'E');
   g.round = 3; le.skillReadyRound = 3;
-  g.rng = seq([0, 0.9]);
+  g.rng = () => 0;
   const res = g.useSkill(le.id);
   assert.ok(res.ok, res.error);
-  assert.strictEqual(tr.armor, 1);
-  assert.strictEqual(tr.status.bleed.length, 1);
-  assert.strictEqual(an.armor, 1);
-  assert.strictEqual(an.hp, 4);
-  assert.strictEqual(le.turn.done, true);
+  assert.strictEqual(le.x, 5);
+  assert.strictEqual(le.y, 5);
+  [ally, e1, e2].forEach((u) => {
+    assert.strictEqual(u.armor, 1);
+    assert.strictEqual(u.status.bleed.length, 1);
+  });
+  assert.strictEqual(le.status.lesoNoMoveUntil, 4);
+  assert.strictEqual(le.status.lesoDodgeChance, 0.25);
+  const dodged = g._damage(le, 1, { source: e1, kind: 'attack', isAttack: true }, []);
+  assert.strictEqual(dodged.dodged, true);
+  assert.strictEqual(le.status.lesoDodgeChance, 0);
+  g.round = 4;
+  g.startTeamTurn('blue', []);
+  assert.strictEqual(le.turn.moveLeft, 0);
+  g.round = 5;
+  g.startTeamTurn('blue', []);
+  assert.strictEqual(le.turn.moveLeft, 2);
 });
 
 test('剑龙反击形态穿刺造成双倍伤害并永久削弱', () => {
@@ -809,22 +823,75 @@ test('荆棘背刺按伤害概率对攻击者施加流血', () => {
   assert.strictEqual(a3.status.bleed.length, 0);
 });
 
-test('侧刺对流血目标额外造成 2 点伤害', () => {
+test('冲锋横斩对流血目标额外造成1点伤害', () => {
   const g = make(['leso'], ['dummy', 'dummy']);
   const le = g.getUnit('blue-1');
   const bleeding = g.getUnit('red-2');
   const clean = g.getUnit('red-3');
-  place(le, 5, 5, 'N');
-  place(bleeding, 6, 5, 'N');
-  place(clean, 4, 5, 'N');
-  g.round = 3; le.skillReadyRound = 3;
+  place(le, 1, 5, 'E');
+  place(bleeding, 1, 4, 'E');
+  place(clean, 3, 4, 'E');
+  bleeding.armor = 0; bleeding.hp = 6;
+  clean.armor = 0; clean.hp = 6;
   g.addBleed(bleeding, le, []);
+  g.round = 3; le.skillReadyRound = 3;
+  g.rng = () => 1;
   const res = g.useSkill(le.id);
   assert.ok(res.ok, res.error);
-  assert.strictEqual(bleeding.armor, 0);
-  assert.strictEqual(bleeding.hp, 5);
-  assert.strictEqual(clean.armor, 1);
-  assert.strictEqual(clean.hp, 6);
+  assert.strictEqual(bleeding.hp, 2);
+  assert.strictEqual(clean.hp, 3);
+});
+
+test('冲锋横斩命中5个单位后扣护甲上限，第二次后不再造成伤害', () => {
+  const g = make(['leso'], ['scut', 'scut', 'scut', 'scut', 'scut']);
+  const le = g.getUnit('blue-1');
+  const scuts = g.getTeamUnits('red').slice();
+  place(le, 1, 5, 'E');
+  const spots = [[1, 4], [2, 4], [3, 4], [1, 6], [2, 6]];
+  const resetScuts = () => {
+    scuts.forEach((s, i) => {
+      place(s, spots[i][0], spots[i][1], 'N');
+      s.hp = 4; s.armor = 2;
+    });
+  };
+  const resetLeso = (round) => {
+    place(le, 1, 5, 'E');
+    le.hp = 6; le.armor = 3;
+    le.turn.done = false; le.turn.actionUsed = false; le.turn.skillUsed = false;
+    le.skillReadyRound = round;
+    g.round = round;
+    g.startTeamTurn('blue', []);
+    place(le, 1, 5, 'E');
+    le.turn.done = false; le.turn.actionUsed = false; le.turn.skillUsed = false;
+  };
+  resetScuts();
+  g.round = 3; le.skillReadyRound = 3;
+  g.rng = () => 1;
+  assert.ok(g.useSkill(le.id).ok);
+  assert.strictEqual(le.status.lesoArmorCuts, 1);
+  assert.strictEqual(le.armorMax, 2);
+  assert.strictEqual(le.status.atkPenalty, 0);
+  assert.strictEqual(le.status.lesoDodgeChance, 0.25);
+
+  resetScuts();
+  resetLeso(6);
+  assert.ok(g.useSkill(le.id).ok);
+  assert.strictEqual(le.status.lesoArmorCuts, 2);
+  assert.strictEqual(le.armorMax, 1);
+  assert.strictEqual(le.status.atkPenalty, 1);
+  assert.strictEqual(g.getAttack(le), 2);
+  assert.strictEqual(le.status.lesoDodgeChance, 0.5);
+
+  resetScuts();
+  resetLeso(9);
+  const target = scuts[0];
+  const beforeHp = target.hp;
+  const beforeArmor = target.armor;
+  assert.ok(g.useSkill(le.id).ok);
+  assert.strictEqual(target.hp, beforeHp);
+  assert.strictEqual(target.armor, beforeArmor);
+  assert.strictEqual(le.status.lesoArmorCuts, 2);
+  assert.strictEqual(le.status.lesoDodgeChance, 0.5);
 });
 
 test('抽刀断水对流血目标追加生命伤害', () => {
